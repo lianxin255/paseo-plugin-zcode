@@ -2,11 +2,25 @@
 
 ## Unreleased
 
-- Organize runtime code into provider, account, and usage modules under `server/`, with a thin Paseo entry.
-- Move regression tests to typed `*.test.ts` files beside modules or under `test/`; retain isolated subprocess fixtures.
-- Check that the production import graph stays within Paseo's supported module directories and excludes tests.
-- Add Vitest test discovery and CI commands, a GitHub Actions check, and an editor extension recommendation. Vite+ continues to provide Vitest through the shared `vite.config.ts`.
-- Update source packaging and development documentation for the new layout.
+The `server/` module layout and typed Vitest suite are on `main` and have yet to ship. [Compare v0.4.0…main](https://github.com/lianxin255/paseo-plugin-zcode/compare/v0.4.0...main)
+
+### Changes
+
+- Refresh the English and Chinese READMEs with project badges, quick-start instructions, and expandable installation and troubleshooting details. Keep the implementation overview separate.
+- Keep `index.server.ts` thin and split the runtime into provider, account, and usage modules. Source packaging follows the new layout. [Architecture commit](https://github.com/lianxin255/paseo-plugin-zcode/commit/3c2fb351e239b0f88c136036ee6804a26270ff62)
+- Move regression tests to typed `*.test.ts` files beside modules or under `test/`, keeping subprocess fixtures isolated. A regression test checks that production imports stay within Paseo's supported module directories and exclude tests.
+- Add test discovery and a shared CI command through Vite+ and `vite.config.ts`. GitHub Actions runs the same checks, and the repository recommends the Vitest VS Code extension.
+
+### Validation
+
+- Local macOS checks passed lint, strict typechecking, and all 82 Vitest tests across eight files.
+- Ubuntu CI passed lint and strict typechecking. Across eight files, 81 tests passed and one macOS-only test was skipped. [CI run](https://github.com/lianxin255/paseo-plugin-zcode/actions/runs/48060324680)
+- An isolated run using the compiler and bundle evaluator shipped with Paseo `0.20.2` verified bundling, provider and Usage registration, and a quota refresh with synthetic accounts and mocked requests.
+
+### Known limits
+
+- This refactor leaves `package-lock.json` unchanged and does not resolve the five high-severity production findings recorded in the `v0.4.0` audit. These counts are from that release audit, not a new scan.
+- The last live account checks were on macOS with `0.4.0-beta.1`. The new layout has yet to receive live account end-to-end testing. Windows and Linux end-to-end checks remain pending.
 
 ## 0.4.0 (2026-12-08)
 
@@ -14,7 +28,7 @@ Stable release of `0.4.0-beta.1` with the same runtime code and dependencies. Se
 
 - The `npm run check` rerun for `0.4.0` passed lint, typecheck, and all 81 Vitest tests across seven files.
 - macOS live checks were performed on `0.4.0-beta.1` with Paseo `0.20.2` and ZCode `4.8.9`, covering the Usage card, the entitled Flash model, and saved session replay. Windows and Linux end-to-end checks remain pending.
-- The five known high-severity production audit findings in transitive dependencies of the upstream bridge remain.
+- The release audit recorded five high-severity production findings in transitive dependencies of the upstream bridge.
 
 ## 0.4.0-beta.1 (2026-12-08)
 
@@ -38,4 +52,4 @@ This beta requires Paseo `0.16.0` or later and Node.js `22.19.0` or later on the
 - After a clean development install, `npm run check` passed lint, typecheck, and all 81 Vitest tests across seven files.
 - On macOS with Paseo `0.20.2` and ZCode `4.8.9`, live checks verified the Usage card, the entitled Flash model, and replay of a saved session. This beta has not had end-to-end checks on Windows or Linux.
 - History replay covers saved sessions that remain active in ZCode. Previously soft-deleted sessions remain deleted.
-- The full dependency audit reports 11 findings (2 moderate, 9 high). The production audit reports five high-severity findings in transitive dependencies of the upstream bridge.
+- The beta audit recorded 11 findings in the full dependency tree (2 moderate, 9 high). The production audit recorded five high-severity findings in transitive dependencies of the upstream bridge.
