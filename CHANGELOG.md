@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-08)
+
+Stable release of `0.4.0-beta.1` with the same runtime code and dependencies. See the [README](README.md) for installation and upgrades.
+
+- The `npm run check` rerun for `0.4.0` passed lint, typecheck, and all 81 Vitest tests across seven files.
+- macOS live checks were performed on `0.4.0-beta.1` with Paseo `0.20.2` and ZCode `4.8.9`, covering the Usage card, the entitled Flash model, and saved session replay. Windows and Linux end-to-end checks remain pending.
+- The five known high-severity production audit findings in transitive dependencies of the upstream bridge remain.
+
 ## 0.4.0-beta.1 (2026-12-08)
 
 This beta requires Paseo `0.16.0` or later and Node.js `22.19.0` or later on the daemon host. We recommend Paseo `0.20.2`. For installation, upgrades, and the source archive, see the [README](README.md).

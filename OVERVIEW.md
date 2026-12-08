@@ -15,9 +15,9 @@ permissions, resume and streaming run over the standard Agent Client Protocol.
 
 ## Requirements
 
-This `0.4.0-beta.1` version requires Paseo ≥ 0.16.0 and Node.js ≥ 22.19.0 on
-the daemon host. Use Paseo `0.20.2` for the configuration verified on macOS
-with ZCode `4.8.9`. Install and sign in to ZCode, enable plugins
+Version `0.4.0` requires Paseo ≥ 0.16.0 and Node.js ≥ 22.19.0 on the daemon
+host. We recommend Paseo `0.20.2`, used with ZCode `4.8.9` in the macOS live
+checks on `0.4.0-beta.1`, which has the same runtime code. Install and sign in to ZCode, enable plugins
 (`"pluginsEnabled": true` in `~/.paseo/config.json`), and make npm registry
 access available on the daemon host.
 

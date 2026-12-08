@@ -6,7 +6,7 @@ A [Paseo](https://paseo.sh) provider plugin that adds **ZCode** — Z.ai's codin
 
 > **Unofficial integration.** Not affiliated with or endorsed by Zhipu AI / Z.ai.
 
-**Beta:** `0.4.0-beta.1` requires Paseo `0.16.0` or later. Use Paseo `0.20.2` for the configuration verified on macOS. See the [changelog](CHANGELOG.md).
+**Stable release** `0.4.0` requires Paseo `0.16.0` or later. We recommend Paseo `0.20.2`. See the [changelog](CHANGELOG.md).
 
 ## How it works
 
@@ -37,24 +37,24 @@ Paseo loads `index.server.ts` and bundles the TypeScript server entry. For manag
 
 ## Install
 
-For a fresh install of this beta on the daemon host, select its Git tag:
+For a fresh install of `0.4.0` on the daemon host, select its Git tag:
 
 ```bash
-paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0-beta.1
+paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0
 paseo plugin ls                   # expect: paseo-plugin-zcode  running
 paseo provider diagnostic zcode   # expect: Status Ready, model list
 ```
 
-For the version approved by the registry, use `paseo plugin add lianxin255/zcode`. That command selects the registry listing and may install a different version from this beta. [Paseo plugin registry](https://paseo.sh/plugins)
+For the version approved by the registry, use `paseo plugin add lianxin255/zcode`. That command selects the registry listing and may install a different version from `0.4.0`. [Paseo plugin registry](https://paseo.sh/plugins)
 
 ### Install from a source archive or local checkout
 
-Download the `.zip` or `.tar.gz` from the [beta release](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0-beta.1). The archive contains source and a lockfile. It needs network access to install `node_modules`.
+The archive contains source and a lockfile. Installing `node_modules` requires network access. Download the [ZIP](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.zip) or [TAR.GZ](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.tar.gz) from the [v0.4.0 release](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0).
 
-For a fresh directory install, extract the files into `~/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout` on the daemon host. Put `paseo-plugin.json` directly in `checkout`. This location lets the beta launcher find the bridge under the checkout's `node_modules`. You can also clone the tag into the same directory:
+For a fresh directory install, extract the files into `~/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout` on the daemon host. Put `paseo-plugin.json` directly in `checkout`. This location lets the launcher find the bridge under the checkout's `node_modules`. You can also clone the tag into the same directory:
 
 ```bash
-git clone --branch v0.4.0-beta.1 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout"
+git clone --branch v0.4.0 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout"
 ```
 
 From the extracted or cloned directory containing `paseo-plugin.json`, prepare the pinned bridge and register the directory:
@@ -80,9 +80,9 @@ The first session may take longer while ZCode discovers skills and plugins. The 
 
 Upgrade the daemon to Paseo `0.16.0` or later first. An existing installation already owns the `paseo-plugin-zcode` ID, so a second `plugin install` with that ID fails.
 
-- **Git source:** On Paseo `0.20.2`, switch the installed Git source to this beta with `paseo plugin update paseo-plugin-zcode --ref v0.4.0-beta.1`.
+- **Git source:** On Paseo `0.20.2`, switch the installed Git source to `0.4.0` with `paseo plugin update paseo-plugin-zcode --ref v0.4.0`.
 - **Registry source:** Use `paseo plugin update paseo-plugin-zcode` to review the update offered by the registry. It follows the registry version.
-- **Local directory:** Back up the configured directory and replace its contents with the beta source at the same path. If that path follows the `checkout` layout above, run the two preparation commands there. Otherwise prepare a copy in the `checkout` layout so the launcher can find the patched bridge. Run `paseo plugin reload paseo-plugin-zcode` to apply the update.
+- **Local directory:** Back up the configured directory and replace its contents with the `0.4.0` source at the same path. If that path follows the `checkout` layout above, run the two preparation commands there. Otherwise prepare a copy in the `checkout` layout so the launcher can find the patched bridge. Run `paseo plugin reload paseo-plugin-zcode` to apply the update.
 
 These upgrades keep ZCode's sign-in and saved conversations. For a rollback, keep the previous source revision or directory backup.
 
@@ -110,7 +110,7 @@ Nothing to configure when ZCode is at a default location: `/Applications/ZCode.a
 | --- | --- |
 | `paseo plugin ls` shows an error | Run `paseo plugin logs paseo-plugin-zcode`. Check the daemon version, Node version, and npm registry access. |
 | `Failed to create agent: Internal error` | the ZCode backend died at boot. Check the bridge diary `~/.zcode/cli/log/zcode-acp-<date>.log`; if it says `无法定位 CLI ZCode Built-in Provider Config`, the plugin could not find the real `zcode.cjs` — set `agents.providers.zcode.env.ZCODE_BIN` |
-| The diagnostic cannot find a protected bridge | Check that both preparation commands ran successfully for the installed beta. A stock global bridge will not pass the guard. |
+| The diagnostic cannot find a protected bridge | Check that both preparation commands ran successfully for the installed release. A stock global bridge will not pass the guard. |
 | Status shows an older Node version | Install Node ≥ 22.19.0 on the daemon host and check the binary selected by `paseo provider diagnostic zcode`. |
 | Usage card is missing or unavailable | Check that ZCode is signed in to the intended official Coding Plan account and that its existing project key is available. If macOS prompts for access to ZCode's credential keychain entry, authorize Paseo only if you trust this installation. Custom endpoints are excluded from quota requests. |
 | First session is slow | ZCode discovers skills and plugins on startup. |
@@ -119,8 +119,8 @@ Nothing to configure when ZCode is at a default location: `/Applications/ZCode.a
 
 ## Platform notes
 
-- **macOS:** Live checks with Paseo `0.20.2` and ZCode `4.8.9` verified the Usage card, the entitled Flash model in the picker, and replay of an existing saved session.
-- **Linux and Windows:** The launcher does not require a shell. This beta has not been tested end to end on either platform. For a nonstandard installation, point `env.ZCODE_BIN` at the ZCode CLI entry.
+- **macOS:** Live checks on the `0.4.0-beta.1` build, which has the same runtime code as `0.4.0`, verified the Usage card, the entitled Flash model in the picker, and replay of an existing saved session with Paseo `0.20.2` and ZCode `4.8.9`.
+- **Linux and Windows:** The launcher does not require a shell. End-to-end testing is still pending on both platforms. For a nonstandard installation, point `env.ZCODE_BIN` at the ZCode CLI entry.
 
 ## Development
 

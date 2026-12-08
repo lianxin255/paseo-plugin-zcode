@@ -6,7 +6,7 @@
 
 > **非官方集成**，与智谱 AI / Z.ai 无隶属或背书关系。
 
-**Beta 版本** `0.4.0-beta.1` 要求 Paseo `0.16.0` 或更高版本。推荐使用已在 macOS 实测的 Paseo `0.20.2`。详见[更新日志](CHANGELOG.md)。
+**正式版** `0.4.0` 要求 Paseo `0.16.0` 或更高版本。推荐使用 Paseo `0.20.2`。详见[更新日志](CHANGELOG.md)。
 
 ## 工作原理
 
@@ -37,24 +37,24 @@ Paseo 从 `index.server.ts` 加载并打包 TypeScript 服务端入口。托管�
 
 ## 安装
 
-首次安装本 beta 时，在 daemon 主机指定 Git tag：
+首次安装 `0.4.0` 时，在 daemon 主机指定 Git tag：
 
 ```bash
-paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0-beta.1
+paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0
 paseo plugin ls                   # 期望：paseo-plugin-zcode  running
 paseo provider diagnostic zcode   # 期望：Status Ready，并列出模型
 ```
 
-要装注册表审核的版本，请用 `paseo plugin add lianxin255/zcode`。注册表版本可能与本 beta 不同。[Paseo 插件注册表](https://paseo.sh/plugins)
+要装注册表审核的版本，请用 `paseo plugin add lianxin255/zcode`。注册表版本可能与 `0.4.0` 不同。[Paseo 插件注册表](https://paseo.sh/plugins)
 
 ### 从源码包或本地目录安装
 
-从 [beta 发布页](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0-beta.1) 下载 `.zip` 或 `.tar.gz`。源码包包含源码和锁文件，需要联网安装 `node_modules`。
+源码包包含源码和锁文件，安装 `node_modules` 需要联网。可从 [v0.4.0 发布页](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0) 下载 [ZIP](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.zip) 或 [TAR.GZ](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.tar.gz)。
 
-首次从目录安装时，请将文件解压到 daemon 主机上的 `~/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout`。让 `paseo-plugin.json` 位于 `checkout` 的第一层。beta 启动器会在该目录的 `node_modules` 中查找桥。也可以克隆同一 tag 到该目录：
+首次从目录安装时，请将文件解压到 daemon 主机上的 `~/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout`。让 `paseo-plugin.json` 位于 `checkout` 的第一层。启动器会在该目录的 `node_modules` 中查找桥。也可以克隆同一 tag 到该目录：
 
 ```bash
-git clone --branch v0.4.0-beta.1 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout"
+git clone --branch v0.4.0 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout"
 ```
 
 进入解压或克隆后含有 `paseo-plugin.json` 的目录，准备固定版本的桥并注册目录：
@@ -80,9 +80,9 @@ paseo run --provider zcode "修复失败的测试"
 
 先把 daemon 升级到 Paseo `0.16.0` 或更高版本。若 `paseo-plugin-zcode` 已安装，用相同 ID 再运行 `plugin install` 会失败。
 
-- **Git 来源**：在 Paseo `0.20.2` 上，运行 `paseo plugin update paseo-plugin-zcode --ref v0.4.0-beta.1`，将现有 Git 安装切到本 beta。
+- **Git 来源**：在 Paseo `0.20.2` 上，运行 `paseo plugin update paseo-plugin-zcode --ref v0.4.0`，将现有 Git 安装切到 `0.4.0`。
 - **注册表来源**：运行 `paseo plugin update paseo-plugin-zcode` 查看注册表提供的更新。该方式跟随注册表版本。
-- **本地目录**：备份已配置的目录，把 beta 源码替换到原路径。如果原路径符合上文的 `checkout` 结构，就在原路径执行两条依赖准备命令。否则按上文的 `checkout` 结构准备一份副本，让启动器找到带补丁的桥。最后运行 `paseo plugin reload paseo-plugin-zcode`。
+- **本地目录**：备份已配置的目录，把 `0.4.0` 源码替换到原路径。如果原路径符合上文的 `checkout` 结构，就在原路径执行两条依赖准备命令。否则按上文的 `checkout` 结构准备一份副本，让启动器找到带补丁的桥。最后运行 `paseo plugin reload paseo-plugin-zcode`。
 
 这些升级方式会保留 ZCode 登录和已有会话。请保留上一版的源码版本或目录备份，便于回滚。
 
@@ -110,7 +110,7 @@ daemon 同样支持对桥启动做 `command` 覆盖（replace / append 两种模
 | --- | --- |
 | `paseo plugin ls` 报错 | 运行 `paseo plugin logs paseo-plugin-zcode`。检查 daemon 版本、Node 版本和 npm registry 的网络访问。 |
 | `Failed to create agent: Internal error` | ZCode backend 启动即死。先查桥日记 `~/.zcode/cli/log/zcode-acp-<date>.log`；若出现 `无法定位 CLI ZCode Built-in Provider Config`，说明插件没找到真实的 `zcode.cjs`，请设置 `agents.providers.zcode.env.ZCODE_BIN` |
-| 诊断提示找不到带保护补丁的桥 | 检查本 beta 的两条依赖准备命令是否执行成功。未经修补的全局桥无法通过校验。 |
+| 诊断提示找不到带保护补丁的桥 | 检查当前安装是否执行成功两条依赖准备命令。未经修补的全局桥无法通过校验。 |
 | 状态提示 Node 版本过旧 | 在 daemon 主机安装 Node ≥ 22.19.0，再用 `paseo provider diagnostic zcode` 检查选中的 Node。 |
 | 用量卡缺失或不可用 | 确认 ZCode 登录的是所需的官方 Coding Plan 账号，并已有可用的项目密钥。如果 macOS 提示访问 ZCode 凭据钥匙串，仅在信任此安装时授权 Paseo。自定义端点不参与配额查询。 |
 | 首次会话较慢 | ZCode 启动时会扫描技能和插件。 |
@@ -119,8 +119,8 @@ daemon 同样支持对桥启动做 `command` 覆盖（replace / append 两种模
 
 ## 平台说明
 
-- **macOS** 已用 Paseo `0.20.2` 和 ZCode `4.8.9` 实测用量卡、模型菜单中的账号授权 Flash 模型，以及已有会话的历史回放。
-- **Linux 和 Windows** 的启动垫片不依赖 shell。本 beta 尚未在这两个平台完成端到端实测。若采用非标准安装位置，可将 `env.ZCODE_BIN` 指向 ZCode CLI 入口。
+- **macOS** 实测来自运行代码与 `0.4.0` 相同的 `0.4.0-beta.1`，使用 Paseo `0.20.2` 和 ZCode `4.8.9` 验证了用量卡、模型菜单中的账号授权 Flash 模型，以及已有会话的历史回放。
+- **Linux 和 Windows** 的启动垫片不依赖 shell。这两个平台尚未完成端到端实测。若采用非标准安装位置，可将 `env.ZCODE_BIN` 指向 ZCode CLI 入口。
 
 ## 开发
 
