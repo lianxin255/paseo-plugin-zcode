@@ -1,13 +1,10 @@
-import { createRequire } from "node:module";
 import path from "node:path";
-import fs from "node:fs";
 
 // Simulate how the Paseo daemon evaluates the plugin bundle: no __dirname,
 // no import.meta.url, module resolution anchored at the worker script's
 // argv[1]. Compile index.server.ts first, then import the compiled output
 // with those constraints applied.
 const compiled = new URL("../dist-plugin/index.server.js", import.meta.url).pathname;
-const require = createRequire(path.resolve(compiled));
 
 const mod = await import(compiled);
 const contribute = mod.default;

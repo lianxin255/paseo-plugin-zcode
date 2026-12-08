@@ -10,15 +10,16 @@ permissions, resume and streaming run over the standard Agent Client Protocol.
   Edit / Guarded / Yolo), permission prompts, session resume, model and
   thinking catalogs discovered live from your ZCode install.
 - A GLM Coding Plan usage card in the Usage screen and `paseo usage`.
-- ZCode owns everything else: sign-in, credentials, tools, model access and
-  conversation storage stay in `~/.zcode`, exactly as in the ZCode desktop
-  app. No API keys are configured in Paseo.
+- Use your existing ZCode sign-in, tools, model access, and saved conversations.
+  You do not need to configure API keys in Paseo.
 
 ## Requirements
 
-Paseo ≥ 0.11.0 on the daemon; Node.js ≥ 22 on the daemon host; ZCode (desktop
-app or CLI ≥ 0.14.8) installed and signed in; plugins enabled
-(`"pluginsEnabled": true` in `~/.paseo/config.json`).
+This `0.4.0-beta.1` version requires Paseo ≥ 0.16.0 and Node.js ≥ 22.19.0 on
+the daemon host. Use Paseo `0.20.2` for the configuration verified on macOS
+with ZCode `4.8.9`. Install and sign in to ZCode, enable plugins
+(`"pluginsEnabled": true` in `~/.paseo/config.json`), and make npm registry
+access available on the daemon host.
 
 > This plugin registers the provider id `zcode`. The registry's
 > supermomonga/zcode-provider registers the same id; install one or the
@@ -26,36 +27,38 @@ app or CLI ≥ 0.14.8) installed and signed in; plugins enabled
 
 ## How it works and where data goes
 
-1. Installation prepares the checkout with `npm ci --omit=dev` (committed
-   lockfile), installing the pinned `zcode-acp-server` (Apache-2.0) from npm.
-2. On load, the plugin finds the bridge (its own checkout copy first, then
-   well-known npm global roots), picks a Node ≥ 22 by probing `node:sqlite`,
-   and resolves the ZCode CLI entry (`zcode` on PATH or the desktop-app bundle).
-3. It writes a 10-line launcher shim under `~/.paseo/plugin-launch/` (0700)
-   that sets `ZCODE_BIN`/`ZCODE_NODE` and imports the bridge. The bridge then
-   spawns `zcode app-server --stdio`; Paseo talks ACP to the bridge.
-4. Model requests and authentication are handled by ZCode itself against the
-   Z.ai/BigModel endpoints you are signed into — the plugin adds no network
-   hops. The only request the plugin itself makes is a GET of the official GLM
-   quota endpoint (`open.bigmodel.cn` / `api.z.ai`) to populate the usage card.
-   That request is sent **only when the active ZCode provider's base URL is
-   exactly one of those two official hosts**; for any other provider
-   (custom gateways, self-hosted or local endpoints) the card reports
-   `unavailable` without contacting the network, so a third-party key is never
-   attached to an official endpoint. The plugin sends nothing else and has no
-   telemetry of its own.
+1. For a managed install, Paseo runs `npm ci --omit=dev --ignore-scripts`
+   and then `node scripts/patch-zcode-acp.mjs`. These commands install the
+   pinned `zcode-acp-server@0.109.0` bridge (Apache-2.0) and patch three
+   account and model modules. Directory installs run these commands manually.
+2. Paseo bundles the TypeScript server entry. The plugin checks the bridge
+   version and the three patched module hashes before selecting it. It probes
+   Node ≥ 22.19.0 for `node:sqlite` and `node:worker_threads`, then resolves
+   the ZCode CLI and writes a launcher under `~/.paseo/plugin-launch/`. The
+   launcher starts the bridge, which starts ZCode and speaks ACP to Paseo.
+3. ZCode handles inference, tools, and session storage. The plugin's separate
+   usage source reads the active account from ZCode's `setting.json`,
+   `provider_config.json`, and `credentials.json`, with support for legacy
+   `config.json` and for manual API keys.
+   The daemon may need permission to read ZCode's OS keychain entry if ZCode
+   uses OS-backed credential encryption.
+4. Usage sends quota GET requests only to the exact official origins
+   `https://open.bigmodel.cn` or `https://api.z.ai`. For a supported individual
+   Coding Plan OAuth account, it can query account, organization, project, and
+   key information with read-only requests to the official account service
+   (`https://bigmodel.cn` or `https://api.z.ai`). It then uses a POST to issue
+   a short-lived project access token (PAT) for an existing project key and
+   uses that token for the quota query. It does not create projects or keys.
+   Non-official endpoints are excluded, redirects are rejected, and a usage
+   refresh is discarded if the active account or credentials change.
 
-The bridge this plugin launches has two network behaviors of its own, both
-inherited from `zcode-acp-server` and independent of this plugin:
-it makes one anonymous workflow-config request carrying only platform and
-version information, and it can run a remote-access mode (a relay for phone and
-web clients) that stays **off** unless you explicitly configure it with a token.
-Neither is enabled or triggered by this plugin.
+The bridge can make an anonymous workflow configuration request with its version
+and platform. It also offers optional remote access as a separate mode. This
+plugin starts the bridge in local ACP mode.
 
 Unofficial integration; not affiliated with or endorsed by Zhipu AI / Z.ai.
 
 ## More
 
-README.md (English) and README_CN.md (Chinese) cover configuration overrides
-(`agents.providers.zcode.env.ZCODE_BIN`), troubleshooting, platform notes and
-the development workflow (`npm run smoke` drives a real ACP session).
+The READMEs cover Git and source archive installation, upgrades, troubleshooting,
+and development commands. [English](README.md) · [中文](README_CN.md) · [Changelog](CHANGELOG.md)

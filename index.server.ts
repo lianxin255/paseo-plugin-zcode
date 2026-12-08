@@ -27,8 +27,9 @@ import { zcodeUsageRegistration } from "./server/usage.js";
 //      work; a shim file runs the same way on every platform.
 
 const RELATIVE_ENTRY = path.join("zcode-acp-server", "dist", "cli.js");
-const NODE_EXE = process.platform === "win32" ? "node.exe" : "node";
+const BRIDGE_VERSION = "0.109.0";
 const MIN_NODE_MAJOR = 22;
+const MIN_NODE_VERSION = "22.19.0";
 
 interface GlobalInstall {
   nodeBin: string;
@@ -184,6 +185,11 @@ function sqliteCapable(nodeBin: string): boolean {
   if (hit !== undefined) return hit;
   let ok = false;
   try {
+    const version = nodeVersionShort(nodeBin);
+    if (!version || compareVersionDirs(version, MIN_NODE_VERSION) < 0) {
+      sqliteCache.set(nodeBin, false);
+      return false;
+    }
     execFileSync(nodeBin, ["-e", "require('node:sqlite'); require('node:worker_threads')"], {
       timeout: 6000,
       stdio: ["ignore", "ignore", "ignore"],
@@ -238,7 +244,7 @@ function checkoutInstalls(): string[] {
       // npm installs manifest `build` dependencies under checkout/node_modules/,
       // so the bridge lives one segment deeper than the global-root layout.
       .map((dir) => path.join(root, dir, "checkout", "node_modules", RELATIVE_ENTRY))
-      .filter((cli) => fs.existsSync(cli))
+      .filter(bridgeGuardValid)
       .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   } catch {
     return [];
@@ -279,6 +285,33 @@ function zcodeBinOverride(): string | undefined {
     if (fs.existsSync(c)) return c;
   }
   return undefined;
+}
+
+function builtinProviderTablePaths(bin: string | undefined, env: NodeJS.ProcessEnv): string[] {
+  const name = "zcode-builtin.json";
+  const relative = path.join("config", "provider", name);
+  const files: string[] = [];
+  const explicit = env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE?.trim();
+  if (explicit) files.push(explicit);
+  if (bin && /\.(cjs|mjs|js)$/.test(bin)) {
+    const dir = path.dirname(path.resolve(bin));
+    files.push(path.join(dir, "provider", name), path.join(dir, "..", relative));
+  }
+  // 跟踪 bridge 的常见桌面安装候选，包括尚未创建的内置表。
+  const resources = process.platform === "win32"
+    ? [
+        path.join(env.LOCALAPPDATA ?? path.join(env.USERPROFILE || os.homedir(), "AppData", "Local"), "Programs", "ZCode", "resources"),
+        path.join(env.ProgramFiles ?? "C:\\Program Files", "ZCode", "resources"),
+      ]
+    : [
+        "/Applications/ZCode.app/Contents/Resources",
+        path.join(env.HOME || os.homedir(), "Applications", "ZCode.app", "Contents", "Resources"),
+        "/opt/ZCode/resources", "/usr/share/zcode/resources", "/usr/lib/zcode",
+      ];
+  for (const dir of resources) {
+    files.push(path.join(dir, "glm", "provider", name), path.join(dir, relative));
+  }
+  return [...new Set(files)];
 }
 
 // Launcher shims live under the daemon user's ~/.paseo (0700) rather than
@@ -329,7 +362,8 @@ function resolveLaunch(): Launch | undefined {
     // the worker script's ancestor chain covers the global install directory.
     try {
       const { createRequire } = require("node:module");
-      bridgeCli = createRequire(process.argv[1]).resolve("zcode-acp-server/dist/cli.js");
+      const cli = createRequire(process.argv[1]).resolve("zcode-acp-server/dist/cli.js");
+      if (bridgeGuardValid(cli)) bridgeCli = cli;
     } catch {
       // fall through to the well-known roots scan
     }
@@ -337,7 +371,7 @@ function resolveLaunch(): Launch | undefined {
   if (!bridgeCli) {
     for (const install of globalInstalls()) {
       const cli = path.join(install.globalRoot, RELATIVE_ENTRY);
-      if (fs.existsSync(cli)) {
+      if (bridgeGuardValid(cli)) {
         bridgeCli = cli;
         break;
       }
@@ -351,7 +385,7 @@ function resolveLaunch(): Launch | undefined {
 }
 
 const NOT_FOUND =
-  "zcode-acp-server was not found; install it with `npm i -g zcode-acp-server@0.72.0` or later";
+  "Reinstall the Paseo ZCode plugin to update its local zcode-acp-server bridge and model guard.";
 
 function bridgeVersion(cliPath: string): string | undefined {
   try {
@@ -364,10 +398,29 @@ function bridgeVersion(cliPath: string): string | undefined {
   }
 }
 
-function nodeMajor(nodeBin: string): Promise<number | undefined> {
+function bridgeGuardValid(cli: string): boolean {
+  if (!fs.existsSync(cli) || bridgeVersion(cli) !== BRIDGE_VERSION) return false;
+  const config = path.join(path.dirname(cli), "config");
+  try {
+    const guard = JSON.parse(fs.readFileSync(path.join(config, "paseo-model-guard.json"), "utf8")) as {
+      version?: unknown;
+      files?: Record<string, unknown>;
+    } | null;
+    if (guard?.version !== BRIDGE_VERSION) return false;
+    return ["project-token.js", "account-provider.js", "options.js"].every((file) => {
+      const expected = guard.files?.[file];
+      return typeof expected === "string" &&
+        createHash("sha256").update(fs.readFileSync(path.join(config, file))).digest("hex") === expected;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function nodeVersion(nodeBin: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile(nodeBin, ["--version"], { timeout: 5000 }, (error, stdout) => {
-      resolve(error ? undefined : versionMajor(stdout.trim()));
+      resolve(error ? undefined : stdout.trim());
     });
   });
 }
@@ -386,7 +439,7 @@ export default function contribute(server: PluginServerContext) {
     command: launch?.command ?? [
       "node",
       "-e",
-      "process.stderr.write('zcode-acp-server is not installed'); process.exit(1)",
+      `process.stderr.write(${JSON.stringify(`${NOT_FOUND}\n`)}); process.exit(1)`,
     ],
     // First bridge start can take 30s+ while npm warms up; widen the
     // handshake window.
@@ -402,10 +455,27 @@ export default function contribute(server: PluginServerContext) {
   server.registerProvider({
     ...registration,
     getCatalogCacheKey: async (options) => {
-      // Distinct ZCODE_BIN values (including daemon command/env overrides)
-      // can reach distinct model catalogs, so they must not share cache.
-      const bin = options.launch?.env.ZCODE_BIN ?? launch?.zcodeBin ?? "none";
-      return `zcode:${bin}`;
+      const env = { ...process.env, ...options.launch?.env };
+      const bin = env.ZCODE_BIN ?? launch?.zcodeBin;
+      const home = env.ZCODE_HOME || (env.ZCODE_DATA_BASE_DIR?.trim()
+        ? path.join(env.ZCODE_DATA_BASE_DIR.trim(), ".zcode")
+        : path.join(env.HOME || env.USERPROFILE || os.homedir(), ".zcode"));
+      // 只读取文件元数据，账号和模型配置改变后使缓存失效，不读取凭据内容。
+      const files = ["config.json", "provider_config.json", "setting.json", "credentials.json"]
+        .map((file) => path.join(home, "v2", file));
+      files.push(bin ?? "none");
+      if (launch?.bridgeCli) files.push(launch.bridgeCli);
+      files.push(...builtinProviderTablePaths(bin, env));
+      const stamps = files.map((file) => {
+        try {
+          const { ino, size, mtimeMs, ctimeMs } = fs.statSync(file);
+          return [file, ino, size, mtimeMs, ctimeMs];
+        } catch {
+          return [file, "missing"];
+        }
+      });
+      const state = [options.launch?.command, options.launch?.args, env.ZCODE_PROVIDER, env.ZCODE_MODEL, stamps];
+      return `zcode:${createHash("sha256").update(JSON.stringify(state)).digest("hex")}`;
     },
     async status(request) {
       // The daemon resolves `agents.providers.zcode.command` overrides into
@@ -416,11 +486,11 @@ export default function contribute(server: PluginServerContext) {
         : launch?.command ?? [];
       const nodeBin = command[0];
       if (!nodeBin) return { available: false, diagnostic: NOT_FOUND };
-      const major = await nodeMajor(nodeBin);
-      if (major !== undefined && major < MIN_NODE_MAJOR) {
+      const version = await nodeVersion(nodeBin);
+      if (version !== undefined && compareVersionDirs(version, MIN_NODE_VERSION) < 0) {
         return {
           available: false,
-          diagnostic: `zcode-acp-server needs Node >= ${MIN_NODE_MAJOR}, but ${nodeBin} is v${major}.x`,
+          diagnostic: `zcode-acp-server needs Node >= ${MIN_NODE_VERSION}, but ${nodeBin} is ${version}`,
         };
       }
       // With a command override the daemon runs the user's own argv; the
@@ -429,20 +499,20 @@ export default function contribute(server: PluginServerContext) {
         return { available: true, diagnostic: `command override via ${nodeBin}` };
       }
       if (!launch) return { available: false, diagnostic: NOT_FOUND };
-      const version = bridgeVersion(launch.bridgeCli);
+      const bridge = bridgeVersion(launch.bridgeCli);
       if (!launch.zcodeBin && process.platform !== "linux") {
         // Only the app-bundle symlink layout needs ZCODE_BIN; native-CLI Linux
         // installs resolve it themselves.
         return {
           available: true,
           diagnostic:
-            `zcode-acp-server ${version ?? "?"} via ${nodeBin}; ZCode CLI not detected — ` +
+            `zcode-acp-server ${bridge ?? "?"} via ${nodeBin}; ZCode CLI not detected — ` +
             "if sessions die at boot, set agents.providers.zcode.env.ZCODE_BIN to zcode.cjs",
         };
       }
-      return { available: true, diagnostic: `zcode-acp-server ${version ?? "?"} via ${nodeBin}` };
+      return { available: true, diagnostic: `zcode-acp-server ${bridge ?? "?"} via ${nodeBin}` };
     },
   });
-  server.registerUsageSource(zcodeUsageRegistration());
+  server.registerUsageSource(zcodeUsageRegistration(launch?.bridgeCli, launch?.zcodeBin));
   return () => {};
 }

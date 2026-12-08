@@ -6,6 +6,8 @@
 
 > **非官方集成**，与智谱 AI / Z.ai 无隶属或背书关系。
 
+**Beta 版本** `0.4.0-beta.1` 要求 Paseo `0.16.0` 或更高版本。推荐使用已在 macOS 实测的 Paseo `0.20.2`。详见[更新日志](CHANGELOG.md)。
+
 ## 工作原理
 
 ```text
@@ -16,34 +18,53 @@ Paseo daemon
                  └─ zcode app-server 真正的 ZCode 引擎  ──▶  GLM（你的 Coding Plan）
 ```
 
-插件本身不含 UI，也不含协议代码。执行 `paseo plugin add` / `update` 时，manifest 的 `build` 会在托管检出目录里跑 `npm ci --omit=dev`，装上仓库钉定的桥版本。随后插件定位这份拷贝（优先检出内副本，其次常见全局根目录），解析出 ZCode CLI，注册 provider `zcode`。
+Paseo 从 `index.server.ts` 加载并打包 TypeScript 服务端入口。托管安装和更新时，`paseo-plugin.json` 先运行 `npm ci --omit=dev --ignore-scripts`，再运行 `node scripts/patch-zcode-acp.mjs`。这两步安装固定版本的 `zcode-acp-server@0.109.0` 并应用账号与模型保护补丁，无需开发依赖。插件启动前会核对桥的版本及三个补丁模块的 SHA-256。未经修补的全局桥不再作为备用选项。
 
 ## 它给 Paseo 带来什么
 
 - 一个 **`zcode` provider**：流式输出、编辑模式（Plan / Build / Edit / Guarded / Yolo）、权限确认、续话、模型与思考强度列表，全走标准 Agent Client Protocol。
-- 一个 **GLM Coding Plan 用量卡**：插件向 Paseo 注册用量源（「用量」界面和 `paseo usage` 可见），读同一份 `~/.zcode/v2/config.json` 凭证、直接查官方配额接口，不额外起桥进程。标准 Coding Plan 账号显示 5 小时、每周、MCP 三个窗口及重置时间；当前激活 provider 不是官方 Plan（网关、自定义端点、升级后无密钥的 Plan）时优雅降级为 `unavailable`，不瞎猜。
+- 一个 **GLM Coding Plan 用量卡**，在「用量」界面和 `paseo usage` 可见。支持官方个人 Coding Plan OAuth 账号、受支持的 API Key 配置和旧版 ZCode 配置。卡片显示当前账号返回的配额窗口及重置时间。详见[用量请求与数据流](OVERVIEW.md#how-it-works-and-where-data-goes)。
 
 ## 前置条件
 
 | 条件 | 说明 |
 | --- | --- |
-| daemon 上 Paseo ≥ 0.11.0 | provider 插件 API（`status`、`getCatalogCacheKey`、`registerUsageSource`）；本插件在 0.12.x 上实测 |
-| daemon 主机 Node.js ≥ 22 | 桥依赖 `node:sqlite`；插件会实测探测可用 node，绝不会选中 Electron 托管的 daemon 二进制 |
-| 已安装并登录 ZCode | 桌面 App 或 CLI（≥ 0.14.8；0.16+ 全线支持）；凭证读自 `~/.zcode/v2/config.json` |
+| daemon 上 Paseo ≥ 0.16.0 | 推荐使用已在 macOS 实测的 `0.20.2`。 |
+| daemon 主机 Node.js ≥ 22.19.0 | 插件会检查 Node 能否加载 `node:sqlite` 和 `node:worker_threads`。 |
+| 已安装并登录 ZCode | 可用桌面 App 或 CLI。macOS 实测版本为 ZCode `4.8.9`。 |
 | 开启插件功能 | `~/.paseo/config.json` 根级写 `"pluginsEnabled": true`，然后 `paseo reload` |
-| daemon 主机可用 npm 且能联网 | `add`/`update` 时需要它安装桥 |
+| daemon 主机可用 npm 并可访问 npm registry | 安装运行依赖时需要网络，从源码包安装也需要。 |
 
 ## 安装
 
-已上架 Paseo 官方插件注册表，id 为 [`lianxin255/zcode`](https://paseo.sh/plugins)：
+首次安装本 beta 时，在 daemon 主机指定 Git tag：
 
 ```bash
-paseo plugin add lianxin255/zcode
+paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0-beta.1
 paseo plugin ls                   # 期望：paseo-plugin-zcode  running
 paseo provider diagnostic zcode   # 期望：Status Ready，并列出模型
 ```
 
-用仓库 URL 安装（`paseo plugin add lianxin255/paseo-plugin-zcode`）效果相同，区别是跟踪 `main` 而不是注册表审核过的钉定版本。
+要装注册表审核的版本，请用 `paseo plugin add lianxin255/zcode`。注册表版本可能与本 beta 不同。[Paseo 插件注册表](https://paseo.sh/plugins)
+
+### 从源码包或本地目录安装
+
+从 [beta 发布页](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0-beta.1) 下载 `.zip` 或 `.tar.gz`。源码包包含源码和锁文件，需要联网安装 `node_modules`。
+
+首次从目录安装时，请将文件解压到 daemon 主机上的 `~/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout`。让 `paseo-plugin.json` 位于 `checkout` 的第一层。beta 启动器会在该目录的 `node_modules` 中查找桥。也可以克隆同一 tag 到该目录：
+
+```bash
+git clone --branch v0.4.0-beta.1 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout"
+```
+
+进入解压或克隆后含有 `paseo-plugin.json` 的目录，准备固定版本的桥并注册目录：
+
+```bash
+npm ci --omit=dev --ignore-scripts
+node scripts/patch-zcode-acp.mjs
+paseo plugin install "$PWD"
+paseo provider diagnostic zcode
+```
 
 ![Paseo 中的 ZCode 用量卡](images/zcode-usage-card.png)
 
@@ -53,15 +74,17 @@ paseo provider diagnostic zcode   # 期望：Status Ready，并列出模型
 paseo run --provider zcode "修复失败的测试"
 ```
 
-首次运行要安装桥并预热 ZCode 的 skill/plugin 发现，所以第一个会话可能耗时一两分钟；ACP 握手窗口放宽到 180 秒。
+首次会话可能因 ZCode 扫描技能和插件而耗时较长。ACP 握手超时为 180 秒。
 
 ## 升级
 
-```bash
-paseo plugin update paseo-plugin-zcode
-```
+先把 daemon 升级到 Paseo `0.16.0` 或更高版本。若 `paseo-plugin-zcode` 已安装，用相同 ID 再运行 `plugin install` 会失败。
 
-该命令会重新拉取 `main`、重跑 `npm ci` 并重载插件。想跟进更新的桥版本：改本仓库 `package.json` 里的 `zcode-acp-server`、重新生成锁文件、打个 tag。全局安装的桥（`npm i -g zcode-acp-server`）作为兜底会被采纳，但检出内副本始终优先——这样桥版本与插件发布版本保持钉定。
+- **Git 来源**：在 Paseo `0.20.2` 上，运行 `paseo plugin update paseo-plugin-zcode --ref v0.4.0-beta.1`，将现有 Git 安装切到本 beta。
+- **注册表来源**：运行 `paseo plugin update paseo-plugin-zcode` 查看注册表提供的更新。该方式跟随注册表版本。
+- **本地目录**：备份已配置的目录，把 beta 源码替换到原路径。如果原路径符合上文的 `checkout` 结构，就在原路径执行两条依赖准备命令。否则按上文的 `checkout` 结构准备一份副本，让启动器找到带补丁的桥。最后运行 `paseo plugin reload paseo-plugin-zcode`。
+
+这些升级方式会保留 ZCode 登录和已有会话。请保留上一版的源码版本或目录备份，便于回滚。
 
 ## 配置
 
@@ -85,27 +108,41 @@ daemon 同样支持对桥启动做 `command` 覆盖（replace / append 两种模
 
 | 现象 | 原因与处理 |
 | --- | --- |
-| `paseo plugin ls` 报 error | 看 `paseo plugin logs paseo-plugin-zcode`；通常是 Node 低于 22，或构建阶段 npm 不可用 |
+| `paseo plugin ls` 报错 | 运行 `paseo plugin logs paseo-plugin-zcode`。检查 daemon 版本、Node 版本和 npm registry 的网络访问。 |
 | `Failed to create agent: Internal error` | ZCode backend 启动即死。先查桥日记 `~/.zcode/cli/log/zcode-acp-<date>.log`；若出现 `无法定位 CLI ZCode Built-in Provider Config`，说明插件没找到真实的 `zcode.cjs`，请设置 `agents.providers.zcode.env.ZCODE_BIN` |
-| 状态提示 `zcode-acp-server was not found` | 执行 `paseo plugin update` 重装桥，或 `npm i -g zcode-acp-server` |
-| 状态提示 node 版本过旧 | 在 daemon 主机装 Node ≥ 22，或用 `agents.providers.zcode.command` 指定某个 node 二进制 |
-| 用量卡显示 `quota endpoint reported no limits` | 当前激活的 ZCode provider 不是官方 Coding Plan（网关/自定义端点，或升级 Plan 后无密钥）。属预期——官方配额接口查不到该账号。登录 Coding Plan 账号后卡片就会有数据 |
-| 只有第一次会话特别慢 | 属正常预热（安装桥 + skill 发现） |
+| 诊断提示找不到带保护补丁的桥 | 检查本 beta 的两条依赖准备命令是否执行成功。未经修补的全局桥无法通过校验。 |
+| 状态提示 Node 版本过旧 | 在 daemon 主机安装 Node ≥ 22.19.0，再用 `paseo provider diagnostic zcode` 检查选中的 Node。 |
+| 用量卡缺失或不可用 | 确认 ZCode 登录的是所需的官方 Coding Plan 账号，并已有可用的项目密钥。如果 macOS 提示访问 ZCode 凭据钥匙串，仅在信任此安装时授权 Paseo。自定义端点不参与配额查询。 |
+| 首次会话较慢 | ZCode 启动时会扫描技能和插件。 |
 
 `paseo provider diagnostic zcode` 会显示插件实际将用于启动桥的 node 二进制与桥版本，以及 `ZCODE_BIN` 覆盖是否生效。
 
 ## 平台说明
 
-- **macOS** —— 基准平台，已在 Paseo 0.12 上端到端实测（App 托管 daemon，多次真实会话验证：流式回合、模型发现均正常）。
-- **Linux** —— 与 macOS 走完全相同的代码路径，标准安装应当可用，但**尚未在真实 Linux 机器上确认**；CLI 不在扫描根目录内时设置 `env.ZCODE_BIN`。
-- **Windows** —— 代码层面已支持：生成的启动垫片不依赖 shell（任何平台都不用 `/usr/bin/env`），并会自动发现默认位置的 ZCode App bundle。**尚未在真实 Windows 机器上验证**——若遇到问题（尤其是 ZCode 子进程清理、或自定义安装路径），欢迎提 issue；把 `env.ZCODE_BIN` 指向 `zcode.cjs` 完整路径可解决绝大多数布局问题。
+- **macOS** 已用 Paseo `0.20.2` 和 ZCode `4.8.9` 实测用量卡、模型菜单中的账号授权 Flash 模型，以及已有会话的历史回放。
+- **Linux 和 Windows** 的启动垫片不依赖 shell。本 beta 尚未在这两个平台完成端到端实测。若采用非标准安装位置，可将 `env.ZCODE_BIN` 指向 ZCode CLI 入口。
 
 ## 开发
 
-- `index.server.ts` —— provider 注册：定位桥/node/ZCode CLI 并生成启动垫片。`server/usage.ts` —— GLM Coding Plan 用量源。无 client 入口，不提交构建产物。
-- `npm run typecheck` —— 对着 `@getpaseo/plugin`（devDependency，运行时由宿主提供）做类型检查。
-- `npm run smoke` —— 编译插件并通过它驱动一次真实 ACP 会话（status 探测、桥握手、用量 discover+fetch）。
-- `main` 是 `paseo plugin add` 跟踪的分支；发布以 git tag 标记（形如 `v0.3.2`）。
+开发工具链使用 Vite+ `1.9.0`（Vitest `5.1.2`、Vite `8.4`）。结合插件的 Node 最低版本和 Vite+ 的支持范围，开发环境需要 Node `^22.19.0 || ^24.11.0 || >=26.0.0`。在源码目录安装依赖时跳过 npm 生命周期脚本，再单独应用桥补丁。
+
+```bash
+npm ci --ignore-scripts
+node scripts/patch-zcode-acp.mjs
+```
+
+| 命令 | 用途 |
+| --- | --- |
+| `npm run check` | 依次运行 lint、类型检查和测试（`vp run lint && vp run typecheck && vp test`）。 |
+| `npm run lint` | 使用 `vp lint --deny-warnings` 检查 `index.server.ts`、`server`、`scripts` 和 `vite.config.ts`。 |
+| `npm run typecheck` | 使用 `@getpaseo/plugin@0.20.2` 做类型检查。运行时由 Paseo 提供 SDK。 |
+| `npm test` | 用 `vp test` 运行一次 Vitest 回归测试。 |
+| `npm run test:watch` | 用 `vp test watch` 监听变更并重跑受影响的测试。 |
+| `npm run smoke` | 编译本地冒烟验证版本，用 ZCode 运行真实 ACP 会话。 |
+
+Vitest 直接测试源码。涉及桥启动的测试保留子进程隔离。生产环境由 Paseo 从 `index.server.ts` 打包。
+
+在已提交的发布版本上运行 `npm run release:pack`。它通过 `git archive` 从 `HEAD` 生成 `.zip` 和 `.tar.gz` 源码包，并在同一目录写入 `CHANGELOG.md`、`release-manifest.json` 和 `SHA256SUMS`。源码包只含已提交的内容，不含本地 `node_modules`。命令会打印输出目录。在 macOS 上可进入该目录运行 `shasum -a 256 -c SHA256SUMS` 校验发布资产。
 
 ## 许可证
 

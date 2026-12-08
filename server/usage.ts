@@ -1,32 +1,21 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
 import { z } from "zod";
 
 import {
-  hashAccountKey,
   unavailable,
   windowFromUsedPct,
   toneFromUsedPct,
 } from "@getpaseo/plugin/server/usage";
 import type { UsageAccount, UsageReport, UsageSourceRegistration } from "@getpaseo/plugin/server/usage";
-
-// A Paseo usage source for the GLM Coding Plan. It mirrors what the bridge's
-// `zcode-acp quota` shows, reading the same `~/.zcode/v2/config.json`
-// credentials and hitting the same quota endpoint — no bridge or backend
-// process is spawned. Unknown limit types surface verbatim rather than
-// disappearing, matching the bridge's parse philosophy.
+import { AccountRequestError, accountRequest, activeAccount, assertCurrent, quotaAuthorization } from "./accounts.js";
+import type { Account } from "./accounts.js";
 
 const QUOTA_PATH = "/api/monitor/usage/quota/limit";
-const HOST_CN = "https://open.bigmodel.cn";
-const HOST_INTL = "https://api.z.ai";
-const FETCH_TIMEOUT_MS = 8000;
 
 const inputSchema = z.object({ account: z.string() }).strict();
 
 interface RawLimit {
   type?: unknown;
+  unit?: unknown;
   number?: unknown;
   usage?: unknown;
   remaining?: unknown;
@@ -36,6 +25,7 @@ interface RawLimit {
 }
 
 function asFiniteNumber(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return null;
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -64,96 +54,75 @@ function usedPercentOf(limit: RawLimit): number | null {
   return clampPercent(asFiniteNumber(limit.percentage));
 }
 
-// GLM convention: TOKENS_LIMIT number 5 → the 5-hour window, 7 → weekly.
-// Everything else falls back to the raw type string so new windows still show.
-function describeLimit(limit: RawLimit): { id: string; label: string; shortLabel: string; summary: boolean } {
+function periodNumber(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return null;
+  return asFiniteNumber(value);
+}
+
+// The current API reports unit + number (3 = hour, 6 = week) on token or
+// credit limits. Older token limits omit unit and use 5/7 for these windows.
+// Keep their ids stable so existing pins work across both formats.
+export function describeLimit(limit: RawLimit): { id: string; label: string; shortLabel: string; summary: boolean } {
   const type = typeof limit.type === "string" ? limit.type : "";
-  const number = asFiniteNumber(limit.number);
-  if (type === "TOKENS_LIMIT") {
-    if (number === 5) return { id: "token_5h", label: "5-hour", shortLabel: "5h", summary: true };
-    if (number === 7) return { id: "token_week", label: "Weekly", shortLabel: "wk", summary: true };
-    if (number !== null)
-      return { id: `token_${number}`, label: `Token ${number}h`, shortLabel: `${number}h`, summary: false };
-    return { id: "token", label: "Token", shortLabel: "", summary: false };
-  }
   if (type === "MCP_LIMIT" || type === "TIME_LIMIT") {
     return { id: "mcp", label: "MCP", shortLabel: "mcp", summary: false };
   }
+
+  const number = periodNumber(limit.number);
+  const unit = periodNumber(limit.unit);
+  const legacyToken = type === "TOKENS_LIMIT" && limit.unit === undefined;
+  if (type === "TOKENS_LIMIT" || type === "CREDIT_LIMIT") {
+    if (number === 5 && (unit === 3 || legacyToken)) {
+      return { id: "token_5h", label: "5-hour", shortLabel: "5h", summary: true };
+    }
+    if ((unit === 6 && number === 1) || (legacyToken && number === 7)) {
+      return { id: "token_week", label: "Weekly", shortLabel: "wk", summary: true };
+    }
+    if (legacyToken) {
+      if (number !== null) {
+        return { id: `token_${number}`, label: `Token ${number}h`, shortLabel: `${number}h`, summary: false };
+      }
+      return { id: "token", label: "Token", shortLabel: "", summary: false };
+    }
+  }
   const fallback = type || "Quota";
-  return { id: fallback.toLowerCase(), label: fallback, shortLabel: "", summary: false };
+  const id = [fallback.toLowerCase()];
+  if (unit !== null) id.push(`u${unit}`);
+  if (number !== null) id.push(`n${number}`);
+  return { id: id.join("_"), label: fallback, shortLabel: "", summary: false };
 }
 
-function zcodeHome(): string {
-  const explicit = process.env.ZCODE_HOME?.trim();
-  return explicit ? path.resolve(explicit) : path.join(os.homedir(), ".zcode");
-}
-
-function configPath(): string {
-  return path.join(zcodeHome(), "v2", "config.json");
-}
-
-interface Account {
-  providerId: string;
-  apiKey: string;
-  // Set only for providers whose baseURL is an official quota host.
-  quotaHost?: string;
-}
-
-// The quota endpoint belongs to Z.ai/BigModel only. Accept exactly the two
-// official hosts over https (the API path in the provider baseURL is
-// irrelevant). Any other baseURL — a custom gateway, a local endpoint —
-// yields nothing, so its key can never be attached to this request.
-function officialQuotaHost(baseURL: string): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(baseURL);
-  } catch {
-    return undefined;
+function assignQuotaWindowIds(items: { type: string; window: ReturnType<typeof windowFromUsedPct> }[]) {
+  const canonicalTypes = new Map<string, string>();
+  for (const { type, window } of items) {
+    if (!canonicalTypes.has(window.id) || type === "CREDIT_LIMIT") {
+      canonicalTypes.set(window.id, type);
+    }
   }
-  if (url.protocol !== "https:" || url.port) return undefined;
-  const host = url.hostname.toLowerCase();
-  if (host === "api.z.ai") return HOST_INTL;
-  if (host === "open.bigmodel.cn") return HOST_CN;
-  return undefined;
+
+  const usedIds = new Set(canonicalTypes.keys());
+  const assignedCanonical = new Set<string>();
+  const nextSequence = new Map<string, number>();
+  return items.map(({ type, window }) => {
+    const canonical = canonicalTypes.get(window.id) === type;
+    if (canonical && !assignedCanonical.has(window.id)) {
+      assignedCanonical.add(window.id);
+      return window;
+    }
+
+    const baseId = canonical ? window.id : `${window.id}:${type.toLowerCase() || "quota"}`;
+    let id = baseId;
+    let sequence = nextSequence.get(baseId) ?? 2;
+    while (usedIds.has(id)) {
+      id = `${baseId}:${sequence++}`;
+    }
+    nextSequence.set(baseId, sequence);
+    usedIds.add(id);
+    return { ...window, id };
+  });
 }
 
-// Pick the account to report. An explicit ZCODE_PROVIDER pin is honored
-// exactly (a pinned custom provider only ever reports unavailable, never
-// falls back to another account). Without a pin, prefer the first enabled,
-// key-carrying provider on an official host — gateway users who also hold a
-// Coding Plan still see its card; custom-only users get the candidate for
-// the no-request unavailable path.
-function activeAccount(): Account | undefined {
-  let cfg: unknown;
-  try {
-    cfg = JSON.parse(fs.readFileSync(configPath(), "utf8"));
-  } catch {
-    return undefined;
-  }
-  const providers = (cfg as { provider?: Record<string, unknown> })?.provider ?? {};
-  const pinned = process.env.ZCODE_PROVIDER?.trim();
-  let fallback: Account | undefined;
-  for (const [id, raw] of Object.entries(providers)) {
-    if (pinned && id !== pinned) continue;
-    const p = raw as {
-      enabled?: unknown;
-      options?: { apiKey?: unknown; baseURL?: unknown };
-    };
-    const apiKey = typeof p?.options?.apiKey === "string" ? p.options.apiKey : "";
-    const baseURL = typeof p?.options?.baseURL === "string" ? p.options.baseURL : "";
-    if (p?.enabled !== true || !apiKey) continue;
-    const quotaHost = officialQuotaHost(baseURL);
-    if (quotaHost) return { providerId: id, apiKey, quotaHost };
-    if (!fallback) fallback = { providerId: id, apiKey };
-  }
-  return fallback;
-}
-
-function accountKey(): string {
-  return hashAccountKey(`${configPath()}|zcode`);
-}
-
-async function fetchQuota(account: Account): Promise<UsageReport> {
+async function fetchQuota(account: Account, zcodeBin?: string): Promise<UsageReport> {
   // No official host — a custom gateway/local endpoint account: report
   // unavailable WITHOUT sending anything (its key never leaves for quota).
   if (!account.quotaHost) {
@@ -162,30 +131,24 @@ async function fetchQuota(account: Account): Promise<UsageReport> {
       detail: "the active ZCode provider is not an official Z.ai/BigModel endpoint",
     });
   }
-  let resp: Response;
-  try {
-    resp = await fetch(`${account.quotaHost}${QUOTA_PATH}`, {
-      method: "GET",
-      headers: { Accept: "application/json, text/plain, */*", Authorization: `Bearer ${account.apiKey}` },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (error) {
-    return { status: "error", error: `quota request failed: ${error instanceof Error ? error.message : String(error)}` };
-  }
-  if (resp.status === 401 || resp.status === 403) {
-    return unavailable({ kind: "rejected", status: resp.status });
-  }
-  if (resp.status === 429) {
-    return unavailable({ kind: "rejected", status: 429 });
-  }
-  if (!resp.ok) {
-    return { status: "error", error: `quota endpoint returned HTTP ${resp.status}` };
-  }
   let payload: unknown;
   try {
-    payload = await resp.json();
-  } catch {
-    return { status: "error", error: "quota endpoint returned non-JSON" };
+    const authorization = await quotaAuthorization(account, zcodeBin);
+    assertCurrent(account);
+    payload = await accountRequest(account, `${account.quotaHost}${QUOTA_PATH}`, {
+      method: "GET",
+      headers: { Accept: "application/json, text/plain, */*", Authorization: authorization },
+    }, "quota");
+    assertCurrent(account);
+  } catch (error) {
+    if (!(error instanceof AccountRequestError)) return { status: "error", error: "quota_request_failed" };
+    if (error.status === 401 || error.status === 403 || error.status === 429) {
+      return unavailable({ kind: "rejected", status: error.status });
+    }
+    if (error.code === "account_changed" || error.code === "project_location_unavailable") {
+      return unavailable({ kind: "no_quota", detail: error.code });
+    }
+    return { status: "error", error: error.code };
   }
   const body = payload as { success?: unknown; data?: { level?: unknown; limits?: unknown } };
   if (body?.success !== true || !Array.isArray(body.data?.limits)) {
@@ -193,53 +156,58 @@ async function fetchQuota(account: Account): Promise<UsageReport> {
   }
   const items = body.data.limits
     .map((raw) => {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
       const limit = raw as RawLimit;
       const used = usedPercentOf(limit);
       if (used === null) return undefined;
       const { id, label, shortLabel, summary } = describeLimit(limit);
       const resetsMs = asFiniteNumber(limit.nextResetTime);
-      return windowFromUsedPct({
-        id,
-        label,
-        shortLabel,
-        summary,
-        utilizationPct: used,
-        resetsAt: resetsMs !== null ? new Date(resetsMs).toISOString() : null,
-        tone: toneFromUsedPct(used),
-      });
+      const resetDate = resetsMs !== null ? new Date(resetsMs) : null;
+      return {
+        type: typeof limit.type === "string" ? limit.type : "",
+        window: windowFromUsedPct({
+          id,
+          label,
+          shortLabel,
+          summary,
+          utilizationPct: used,
+          resetsAt: resetDate && Number.isFinite(resetDate.getTime()) ? resetDate.toISOString() : null,
+          tone: toneFromUsedPct(used),
+        }),
+      };
     })
     .filter((w): w is NonNullable<typeof w> => w !== undefined);
   if (items.length === 0) {
     return unavailable({ kind: "no_quota", detail: "no computable quota windows" });
   }
   const level = typeof body.data.level === "string" ? body.data.level : undefined;
-  return { status: "available", ...(level ? { planLabel: level } : {}), windows: items };
+  return { status: "available", ...(level ? { planLabel: level } : {}), windows: assignQuotaWindowIds(items) };
 }
 
-export function zcodeUsageRegistration(): UsageSourceRegistration {
+export function zcodeUsageRegistration(bridgeCli?: string, zcodeBin?: string): UsageSourceRegistration {
   return {
     id: "zcode",
     label: "ZCode",
     icon: "icon.svg",
     input: inputSchema,
     discover: async () => {
-      const account = activeAccount();
+      const account = activeAccount(bridgeCli);
       if (!account) return [];
       const entry: UsageAccount = {
-        key: accountKey(),
+        key: account.key,
         label: account.providerId,
         harness: "ZCode",
-        input: { account: accountKey() },
+        input: { account: account.key },
       };
       return [entry];
     },
     fetch: async (input) => {
-      inputSchema.parse(input);
-      const account = activeAccount();
-      if (!account) {
-        return unavailable({ kind: "no_quota", detail: "ZCode is not signed in on this host" });
+      const { account: requested } = inputSchema.parse(input);
+      const account = activeAccount(bridgeCli);
+      if (!account || account.key !== requested) {
+        return unavailable({ kind: "no_quota", detail: "account_changed" });
       }
-      return fetchQuota(account);
+      return fetchQuota(account, zcodeBin);
     },
   };
 }

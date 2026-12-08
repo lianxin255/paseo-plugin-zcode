@@ -6,6 +6,8 @@ A [Paseo](https://paseo.sh) provider plugin that adds **ZCode** — Z.ai's codin
 
 > **Unofficial integration.** Not affiliated with or endorsed by Zhipu AI / Z.ai.
 
+**Beta:** `0.4.0-beta.1` requires Paseo `0.16.0` or later. Use Paseo `0.20.2` for the configuration verified on macOS. See the [changelog](CHANGELOG.md).
+
 ## How it works
 
 ```text
@@ -16,34 +18,53 @@ Paseo daemon
                  └─ zcode app-server    the real ZCode engine  ──▶  GLM (your Coding Plan)
 ```
 
-The plugin ships no UI and no protocol code. On `paseo plugin add` / `update`, the manifest `build` runs `npm ci --omit=dev` inside the managed checkout, installing the exact bridge version pinned here. The plugin then locates that copy (preferring the checkout, then well-known global roots), resolves the ZCode CLI, and registers the provider `zcode`.
+Paseo loads `index.server.ts` and bundles the TypeScript server entry. For managed installs and updates, `paseo-plugin.json` runs `npm ci --omit=dev --ignore-scripts` and then `node scripts/patch-zcode-acp.mjs`. This installs the pinned `zcode-acp-server@0.109.0` and applies the account and model guard without installing development dependencies. The plugin checks the bridge version and SHA-256 hashes for three patched modules before launch. An unpatched global installation does not qualify as a fallback.
 
 ## Requirements
 
 | Requirement | Notes |
 | --- | --- |
-| Paseo ≥ 0.11.0 on the daemon | provider-plugin API (`status`, `getCatalogCacheKey`, `registerUsageSource`); tested against 0.12.x |
-| Node.js ≥ 22 on the daemon host | the bridge needs `node:sqlite`; a capable node binary is probed automatically and never resolves to the Electron daemon binary |
-| ZCode installed and signed in | desktop app or CLI (≥ 0.14.8; the 0.16+ line is fully supported); credentials come from `~/.zcode/v2/config.json` |
+| Paseo ≥ 0.16.0 on the daemon | Recommended and verified on macOS: `0.20.2`. |
+| Node.js ≥ 22.19.0 on the daemon host | The plugin probes Node for `node:sqlite` and `node:worker_threads`. |
+| ZCode installed and signed in | Use the desktop app or CLI. The macOS check used ZCode `4.8.9`. |
 | Plugins enabled | `"pluginsEnabled": true` at the root of `~/.paseo/config.json`, then `paseo reload` |
-| npm + network on the daemon host | needed during `add`/`update` to install the bridge |
+| npm and registry access on the daemon host | Required to install the runtime dependencies, including when starting from a source archive. |
 
 ## What it contributes to Paseo
 
 - A **`zcode` provider** — streaming, editing modes (Plan / Build / Edit / Guarded / Yolo), permissions, session resume, and the model + thinking catalogs, all over the standard Agent Client Protocol.
-- A **GLM Coding Plan usage source** — the plugin registers a Paseo usage card (shown in **Usage** and `paseo usage`) that reads the same `~/.zcode/v2/config.json` credentials and queries the official quota endpoint, no bridge process spawned. On a standard Coding Plan account it shows the 5-hour, weekly, and MCP windows with reset times. On a non-official active provider (a gateway, custom endpoint, or a keyless plan) it degrades to `unavailable` rather than guessing.
+- A **GLM Coding Plan usage source** in **Usage** and `paseo usage`. It supports official individual Coding Plan OAuth accounts, supported API key configurations, and legacy ZCode configurations. The card shows the quota windows and reset times returned for the active account. See [how usage data is requested](OVERVIEW.md#how-it-works-and-where-data-goes).
 
 ## Install
 
-Listed in the Paseo plugin registry as [`lianxin255/zcode`](https://paseo.sh/plugins):
+For a fresh install of this beta on the daemon host, select its Git tag:
 
 ```bash
-paseo plugin add lianxin255/zcode
+paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0-beta.1
 paseo plugin ls                   # expect: paseo-plugin-zcode  running
 paseo provider diagnostic zcode   # expect: Status Ready, model list
 ```
 
-Installing by repository URL (`paseo plugin add lianxin255/paseo-plugin-zcode`) works the same way and tracks `main` instead of the registry's approved pin.
+For the version approved by the registry, use `paseo plugin add lianxin255/zcode`. That command selects the registry listing and may install a different version from this beta. [Paseo plugin registry](https://paseo.sh/plugins)
+
+### Install from a source archive or local checkout
+
+Download the `.zip` or `.tar.gz` from the [beta release](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0-beta.1). The archive contains source and a lockfile. It needs network access to install `node_modules`.
+
+For a fresh directory install, extract the files into `~/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout` on the daemon host. Put `paseo-plugin.json` directly in `checkout`. This location lets the beta launcher find the bridge under the checkout's `node_modules`. You can also clone the tag into the same directory:
+
+```bash
+git clone --branch v0.4.0-beta.1 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-beta/checkout"
+```
+
+From the extracted or cloned directory containing `paseo-plugin.json`, prepare the pinned bridge and register the directory:
+
+```bash
+npm ci --omit=dev --ignore-scripts
+node scripts/patch-zcode-acp.mjs
+paseo plugin install "$PWD"
+paseo provider diagnostic zcode
+```
 
 ![ZCode usage card in Paseo](images/zcode-usage-card.png)
 
@@ -53,15 +74,17 @@ Run agents as usual:
 paseo run --provider zcode "Fix the failing test"
 ```
 
-The first run installs the bridge and warms up ZCode's skill/plugin discovery, so the very first session can take a minute or two; the ACP handshake window is 180 s.
+The first session may take longer while ZCode discovers skills and plugins. The ACP handshake window is 180 seconds.
 
 ## Upgrading
 
-```bash
-paseo plugin update paseo-plugin-zcode
-```
+Upgrade the daemon to Paseo `0.16.0` or later first. An existing installation already owns the `paseo-plugin-zcode` ID, so a second `plugin install` with that ID fails.
 
-This re-checks out `main`, re-runs `npm ci`, and reloads. New bridge versions flow through this repo: bump `zcode-acp-server` in `package.json`, regenerate the lockfile, tag a release. A globally installed bridge (`npm i -g zcode-acp-server`) is honored as a fallback, but the checkout-local copy always takes precedence so the bridge version stays pinned to a plugin release.
+- **Git source:** On Paseo `0.20.2`, switch the installed Git source to this beta with `paseo plugin update paseo-plugin-zcode --ref v0.4.0-beta.1`.
+- **Registry source:** Use `paseo plugin update paseo-plugin-zcode` to review the update offered by the registry. It follows the registry version.
+- **Local directory:** Back up the configured directory and replace its contents with the beta source at the same path. If that path follows the `checkout` layout above, run the two preparation commands there. Otherwise prepare a copy in the `checkout` layout so the launcher can find the patched bridge. Run `paseo plugin reload paseo-plugin-zcode` to apply the update.
+
+These upgrades keep ZCode's sign-in and saved conversations. For a rollback, keep the previous source revision or directory backup.
 
 ## Configuration
 
@@ -85,27 +108,41 @@ Nothing to configure when ZCode is at a default location: `/Applications/ZCode.a
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `paseo plugin ls` shows an error | `paseo plugin logs paseo-plugin-zcode`; usually Node < 22 or npm unavailable during the build step |
+| `paseo plugin ls` shows an error | Run `paseo plugin logs paseo-plugin-zcode`. Check the daemon version, Node version, and npm registry access. |
 | `Failed to create agent: Internal error` | the ZCode backend died at boot. Check the bridge diary `~/.zcode/cli/log/zcode-acp-<date>.log`; if it says `无法定位 CLI ZCode Built-in Provider Config`, the plugin could not find the real `zcode.cjs` — set `agents.providers.zcode.env.ZCODE_BIN` |
-| status: `zcode-acp-server was not found` | `paseo plugin update` to re-install the bridge, or `npm i -g zcode-acp-server` |
-| status shows a too-old Node | install Node ≥ 22 on the daemon host, or point `agents.providers.zcode.command` at a specific node binary |
-| Usage card shows `quota endpoint reported no limits` | your active ZCode provider is not an official Coding Plan (e.g. a gateway/custom endpoint, or keyless after a plan upgrade). Expected — the official quota API has nothing to report. Sign into a Coding Plan account to populate the card. |
-| first session slow, later ones fine | expected warm-up (bridge install + skill discovery) |
+| The diagnostic cannot find a protected bridge | Check that both preparation commands ran successfully for the installed beta. A stock global bridge will not pass the guard. |
+| Status shows an older Node version | Install Node ≥ 22.19.0 on the daemon host and check the binary selected by `paseo provider diagnostic zcode`. |
+| Usage card is missing or unavailable | Check that ZCode is signed in to the intended official Coding Plan account and that its existing project key is available. If macOS prompts for access to ZCode's credential keychain entry, authorize Paseo only if you trust this installation. Custom endpoints are excluded from quota requests. |
+| First session is slow | ZCode discovers skills and plugins on startup. |
 
 `paseo provider diagnostic zcode` always shows the exact bridge version and node binary the plugin will launch, including whether a `ZCODE_BIN` override is in effect.
 
 ## Platform notes
 
-- **macOS** — reference platform, end-to-end tested with Paseo 0.12 (app-hosted daemon; verified across multiple real sessions including streaming turns and model discovery).
-- **Linux** — same code path as macOS; standard installs should work but are not yet confirmed on real hardware. Set `env.ZCODE_BIN` if your CLI lives outside the scanned roots.
-- **Windows** — supported in code: the generated launcher needs no shell (`/usr/bin/env` is used on no platform), and the default ZCode app-bundle location is discovered automatically. **Not yet verified on real hardware** — if you hit problems (especially around ZCode child-process cleanup or custom install locations), please open an issue; `env.ZCODE_BIN` pointing at the full path of `zcode.cjs` resolves most layout problems.
+- **macOS:** Live checks with Paseo `0.20.2` and ZCode `4.8.9` verified the Usage card, the entitled Flash model in the picker, and replay of an existing saved session.
+- **Linux and Windows:** The launcher does not require a shell. This beta has not been tested end to end on either platform. For a nonstandard installation, point `env.ZCODE_BIN` at the ZCode CLI entry.
 
 ## Development
 
-- `index.server.ts` — provider registration: bridge/node/CLI resolution and the generated launcher shim. `server/usage.ts` — the GLM Coding Plan usage source. No client entry, no build artifacts committed.
-- `npm run typecheck` — checks against `@getpaseo/plugin` (a devDependency; the host provides it at runtime).
-- `npm run smoke` — compiles the plugin and drives a real ACP session through it (status probe, bridge handshake, usage discover+fetch).
-- `main` is what `paseo plugin add` tracks; releases are git tags (`v0.3.2` style).
+The development toolchain uses Vite+ `1.9.0` (Vitest `5.1.2`, Vite `8.4`) with Node `^22.19.0 || ^24.11.0 || >=26.0.0`. The development range combines the plugin's Node minimum with Vite+'s supported Node lines. In the source checkout, install dependencies with lifecycle scripts disabled, then apply the bridge patch explicitly.
+
+```bash
+npm ci --ignore-scripts
+node scripts/patch-zcode-acp.mjs
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run check` | Run lint, typecheck, and tests in order (`vp run lint && vp run typecheck && vp test`). |
+| `npm run lint` | Check `index.server.ts`, `server`, `scripts`, and `vite.config.ts` with `vp lint --deny-warnings`. |
+| `npm run typecheck` | Typecheck against `@getpaseo/plugin@0.20.2`. Paseo supplies the SDK at runtime. |
+| `npm test` | Run the Vitest regression suite once with `vp test`. |
+| `npm run test:watch` | Rerun affected tests with `vp test watch`. |
+| `npm run smoke` | Compile a local smoke build and exercise a live ACP session with ZCode. |
+
+Vitest runs against source files and retains child-process isolation for fixtures that test the bridge. Paseo handles production bundling from `index.server.ts`.
+
+Run `npm run release:pack` from the committed release revision. It uses `git archive` on `HEAD` to create the `.zip` and `.tar.gz` source archives, then writes `CHANGELOG.md`, `release-manifest.json`, and `SHA256SUMS` beside them. The archives contain the committed source and omit local `node_modules`. The command prints the output directory. From that directory on macOS, run `shasum -a 256 -c SHA256SUMS` to check the assets.
 
 ## License
 
