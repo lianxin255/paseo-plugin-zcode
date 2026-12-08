@@ -31,7 +31,9 @@
 The bridge can make an anonymous workflow configuration request with its version
 and platform. Its optional remote access mode is separate from the local ACP mode.
 
-## Source layout on `main`
+## Source layout
+
+This layout ships with `v0.4.1`. [Changelog](CHANGELOG.md#041-2026-12-08)
 
 | Path | Role |
 | --- | --- |

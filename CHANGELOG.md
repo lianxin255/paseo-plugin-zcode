@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-08)
 
-The `server/` module layout and typed Vitest suite are on `main` and have yet to ship. [Compare v0.4.0…main](https://github.com/lianxin255/paseo-plugin-zcode/compare/v0.4.0...main)
+This release ships the `server/` module layout, typed Vitest suite, and shared CI checks. [Compare v0.4.0…v0.4.1](https://github.com/lianxin255/paseo-plugin-zcode/compare/v0.4.0...v0.4.1)
 
 ### Changes
 
@@ -13,18 +13,18 @@ The `server/` module layout and typed Vitest suite are on `main` and have yet to
 
 ### Validation
 
-- Local macOS checks passed lint, strict typechecking, and all 82 Vitest tests across eight files.
-- Ubuntu CI passed lint and strict typechecking. Across eight files, 81 tests passed and one macOS-only test was skipped. [CI run](https://github.com/lianxin255/paseo-plugin-zcode/actions/runs/48060324680)
-- An isolated run using the compiler and bundle evaluator shipped with Paseo `0.20.2` verified bundling, provider and Usage registration, and a quota refresh with synthetic accounts and mocked requests.
+- Local macOS checks for `0.4.1` passed lint, strict typechecking, and all 82 Vitest tests across eight files.
+- Ubuntu CI on the refactor commit passed lint and strict typechecking. Across eight files, 81 tests passed and one macOS-only test was skipped. [CI run for `3c2fb35`](https://github.com/lianxin255/paseo-plugin-zcode/actions/runs/48060324680)
+- An isolated run using the compiler and bundle evaluator shipped with Paseo `0.20.2` verified bundling and registration of the provider and Usage source, plus a quota refresh with synthetic accounts and mocked requests.
 
 ### Known limits
 
-- This refactor leaves `package-lock.json` unchanged and does not resolve the five high-severity production findings recorded in the `v0.4.0` audit. These counts are from that release audit, not a new scan.
+- The release bump updates only version metadata for the root package in `package-lock.json`. Dependency resolutions remain unchanged from `v0.4.0`, whose production audit recorded five high-severity findings in transitive dependencies of the upstream bridge.
 - The last live account checks were on macOS with `0.4.0-beta.1`. The new layout has yet to receive live account end-to-end testing. Windows and Linux end-to-end checks remain pending.
 
 ## 0.4.0 (2026-12-08)
 
-Stable release of `0.4.0-beta.1` with the same runtime code and dependencies. See the [README](README.md) for installation and upgrades.
+Stable release of `0.4.0-beta.1` with the same runtime code and dependencies. See the [v0.4.0 README](https://github.com/lianxin255/paseo-plugin-zcode/blob/v0.4.0/README.md) for installation and upgrades.
 
 - The `npm run check` rerun for `0.4.0` passed lint, typecheck, and all 81 Vitest tests across seven files.
 - macOS live checks were performed on `0.4.0-beta.1` with Paseo `0.20.2` and ZCode `4.8.9`, covering the Usage card, the entitled Flash model, and saved session replay. Windows and Linux end-to-end checks remain pending.
@@ -32,7 +32,7 @@ Stable release of `0.4.0-beta.1` with the same runtime code and dependencies. Se
 
 ## 0.4.0-beta.1 (2026-12-08)
 
-This beta requires Paseo `0.16.0` or later and Node.js `22.19.0` or later on the daemon host. We recommend Paseo `0.20.2`. For installation, upgrades, and the source archive, see the [README](README.md).
+This beta requires Paseo `0.16.0` or later and Node.js `22.19.0` or later on the daemon host. We recommend Paseo `0.20.2`. For installation, upgrades, and the source archive, see the [v0.4.0-beta.1 README](https://github.com/lianxin255/paseo-plugin-zcode/blob/v0.4.0-beta.1/README.md).
 
 ### Fixes
 

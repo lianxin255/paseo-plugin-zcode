@@ -16,7 +16,7 @@
   <a href="https://github.com/lianxin255/paseo-plugin-zcode/releases">发布版本</a>
 </p>
 
-> **正式版 `v0.4.0`** 要求 daemon 主机运行 **Paseo ≥ 0.16.0** 和 **Node.js ≥ 22.19.0**，推荐使用 Paseo `0.20.2`。
+> **正式版 `v0.4.1`** 要求 daemon 主机运行 **Paseo ≥ 0.16.0** 和 **Node.js ≥ 22.19.0**，推荐使用 Paseo `0.20.2`。
 
 ## 功能
 
@@ -30,10 +30,10 @@
 
 在 daemon 主机上安装并登录 ZCode（桌面 App 或 CLI），并确保 npm 可以访问 registry。在 `~/.paseo/config.json` 根级设置 `"pluginsEnabled": true`，然后运行 `paseo reload`。注册表中的 `supermomonga/zcode-provider` 也注册了 `zcode` ID，两者请选择其一安装。
 
-首次安装 `v0.4.0` 时指定 Git tag：
+首次安装 `v0.4.1` 时指定 Git tag：
 
 ```bash
-paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0
+paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.1
 paseo plugin ls                   # 期望：paseo-plugin-zcode  running
 paseo provider diagnostic zcode   # 期望：Status Ready，并列出模型
 ```
@@ -46,17 +46,17 @@ paseo run --provider zcode "修复失败的测试"
 
 ![Paseo 中的 ZCode 用量卡](images/zcode-usage-card.png)
 
-通过 Paseo 插件注册表安装时，运行 `paseo plugin add lianxin255/zcode`。注册表提供的版本可能早于 `v0.4.0`。[Paseo 插件注册表](https://paseo.sh/plugins)
+通过 Paseo 插件注册表安装时，运行 `paseo plugin add lianxin255/zcode`。注册表提供的版本可能早于 `v0.4.1`。[Paseo 插件注册表](https://paseo.sh/plugins)
 
 <details>
 <summary>从源码包或本地 checkout 安装</summary>
 
-下载 [ZIP](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.zip) 或 [TAR.GZ](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.tar.gz)。两种包都包含源码和锁文件，安装运行依赖仍需访问 npm registry。
+下载 [ZIP](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.1/paseo-plugin-zcode-0.4.1.zip) 或 [TAR.GZ](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.1/paseo-plugin-zcode-0.4.1.tar.gz)。两种包都包含源码和锁文件，安装运行依赖仍需访问 npm registry。
 
-在 daemon 主机上将文件解压到 `~/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout`，使 `paseo-plugin.json` 直接位于 `checkout` 下。启动器会在该目录的 `node_modules` 中查找桥。也可以将同一个 tag 克隆到这个目录：
+在 daemon 主机上将文件解压到 `~/.paseo/plugins/paseo-plugin-zcode/local-v0.4.1/checkout`，使 `paseo-plugin.json` 直接位于 `checkout` 下。启动器会在该目录的 `node_modules` 中查找桥。也可以将同一个 tag 克隆到这个目录：
 
 ```bash
-git clone --branch v0.4.0 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout"
+git clone --branch v0.4.1 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-v0.4.1/checkout"
 ```
 
 在含有 `paseo-plugin.json` 的目录里显式应用桥补丁，再将目录安装到 Paseo：
@@ -74,9 +74,9 @@ paseo provider diagnostic zcode
 
 先把 daemon 升级到 Paseo `0.16.0` 或更高版本，再按现有安装来源升级。同一个插件 ID 再次运行 `plugin install` 会失败。
 
-- **Git 来源。** 在 Paseo `0.20.2` 上运行 `paseo plugin update paseo-plugin-zcode --ref v0.4.0`。
+- **Git 来源。** 在 Paseo `0.20.2` 上运行 `paseo plugin update paseo-plugin-zcode --ref v0.4.1`。
 - **注册表来源。** 运行 `paseo plugin update paseo-plugin-zcode` 查看注册表提供的版本。
-- **本地目录。** 备份已配置的目录，在原路径替换为 `v0.4.0` 源码。在上文的 `checkout` 结构下运行两条桥准备命令。如果已配置的路径不符合该结构，就按该结构另备一份源码，让启动器找到带补丁的桥。运行 `paseo plugin reload paseo-plugin-zcode` 应用更新。
+- **本地目录。** 备份已配置的目录，在原路径替换为 `v0.4.1` 源码。在上文的 `checkout` 结构下运行两条桥准备命令。如果已配置的路径不符合该结构，就按该结构另备一份源码，让启动器找到带补丁的桥。运行 `paseo plugin reload paseo-plugin-zcode` 应用更新。
 
 升级会保留 ZCode 登录与已有会话。保留上一版源码或目录备份，便于回滚。
 
@@ -112,11 +112,11 @@ daemon 也会应用桥启动的 `command` 覆盖（`replace` 或 `append`）。�
 
 </details>
 
-**平台验证。** macOS 上用 Paseo `0.20.2` 和 ZCode `4.8.9` 实测了 `v0.4.0-beta.1` 的用量卡、账号有权限时显示的 Flash 模型，以及已有会话的回放。正式版 `v0.4.0` 使用相同的运行代码。Linux 和 Windows 上的启动器无需 shell，这两个平台的真实端到端验证尚未进行。已知限制和上游依赖审计结果见[发布说明](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0)。
+**平台验证。** 最近一次真实账号验证在 macOS 上进行，使用 `v0.4.0-beta.1`、Paseo `0.20.2` 和 ZCode `4.8.9`，覆盖用量卡、账号有权限时显示的 Flash 模型以及已有会话的回放。正式版 `v0.4.0` 使用相同的运行代码。`v0.4.1` 的新结构已用 Paseo 的编译器和 bundle evaluator 配合模拟账号验证。新结构以及 Linux、Windows 的真实账号端到端验证仍待进行。Linux 和 Windows 上的启动器无需 shell。已知限制和上游依赖审计结果见[发布说明](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.1)。
 
 ## 开发
 
-`main` 分支在 `server/` 下组织运行代码，并新增 TypeScript 回归测试和 CI。这些变更晚于 `v0.4.0` tag，[尚未发布](CHANGELOG.md#unreleased)。
+从 `v0.4.1` 起，运行代码集中在 `server/`，并提供 TypeScript 回归测试和统一的 CI 命令。[更新日志](CHANGELOG.md#041-2026-12-08)
 
 开发工具链使用 Vite+ `1.9.0`（Vitest `5.1.2`、Vite `8.4`）和 Node.js `^22.19.0 || ^24.11.0 || >=26.0.0`。在源码目录执行：
 
@@ -149,7 +149,7 @@ vite.config.ts         Vite+ 与 Vitest 的统一配置
 
 Vitest 通过 `vite.config.ts` 发现 `server/**/*.test.ts` 和 `test/**/*.test.ts`，测试 API 来自 `vite-plus/test`。推荐在 VS Code 使用 `vitest.explorer` 扩展，Testing 面板会使用同一配置。Paseo 负责打包生产环境的 TypeScript 入口并在运行时提供 SDK。Vite+ 仅用于开发。详见 [Vite+ 测试指南](https://viteplus.dev/guide/test)。
 
-`main` 的回归套件有 **8 个文件、82 项测试**。Ubuntu CI 通过 81 项，跳过 1 项仅适用于 macOS 的测试。macOS 上 82 项均通过。测试使用临时主目录、模拟账号和模拟请求，模型子进程保留文件系统与网络隔离。[Ubuntu CI 记录](https://github.com/lianxin255/paseo-plugin-zcode/actions/runs/48060324680)
+回归套件有 **8 个文件、82 项测试**。macOS 上 82 项均通过，Ubuntu CI 通过 81 项并跳过 1 项仅适用于 macOS 的测试。测试使用临时主目录、模拟账号和模拟请求，模型子进程保留文件系统与网络隔离。[CI 工作流](https://github.com/lianxin255/paseo-plugin-zcode/actions/workflows/ci.yml)
 
 `npm run smoke` 编译冒烟版本，并用当前 ZCode 账号打开真实 ACP 会话。此命令在 CI 之外单独运行。
 

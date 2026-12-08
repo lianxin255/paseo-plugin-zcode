@@ -16,7 +16,7 @@
   <a href="https://github.com/lianxin255/paseo-plugin-zcode/releases">Releases</a>
 </p>
 
-> **Stable release `v0.4.0`** requires **Paseo ≥ 0.16.0** and **Node.js ≥ 22.19.0** on the daemon host. Paseo `0.20.2` is recommended.
+> **Stable release `v0.4.1`** requires **Paseo ≥ 0.16.0** and **Node.js ≥ 22.19.0** on the daemon host. Paseo `0.20.2` is recommended.
 
 ## Features
 
@@ -30,10 +30,10 @@ Managed installs and updates skip npm lifecycle scripts and apply the account an
 
 On the daemon host, install and sign in to ZCode (desktop app or CLI) and make sure npm can reach its registry. Enable plugins with `"pluginsEnabled": true` at the root of `~/.paseo/config.json`, then run `paseo reload`. The registry plugin `supermomonga/zcode-provider` also registers the `zcode` ID; choose one of these providers before installing.
 
-For a fresh install of `v0.4.0`, select its Git tag:
+For a fresh install of `v0.4.1`, select its Git tag:
 
 ```bash
-paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.0
+paseo plugin install git:lianxin255/paseo-plugin-zcode --ref v0.4.1
 paseo plugin ls                   # expect: paseo-plugin-zcode  running
 paseo provider diagnostic zcode   # expect: Status Ready, model list
 ```
@@ -46,17 +46,17 @@ paseo run --provider zcode "Fix the failing test"
 
 ![ZCode usage card in Paseo](images/zcode-usage-card.png)
 
-For a registry install, run `paseo plugin add lianxin255/zcode`. The registry may offer an older version than `v0.4.0`. [Paseo plugin registry](https://paseo.sh/plugins)
+For a registry install, run `paseo plugin add lianxin255/zcode`. The registry may offer an older version than `v0.4.1`. [Paseo plugin registry](https://paseo.sh/plugins)
 
 <details>
 <summary>Install from a source archive or local checkout</summary>
 
-Download the [ZIP](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.zip) or [TAR.GZ](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.0/paseo-plugin-zcode-0.4.0.tar.gz). Each includes source and a lockfile. Installing runtime dependencies still requires npm registry access.
+Download the [ZIP](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.1/paseo-plugin-zcode-0.4.1.zip) or [TAR.GZ](https://github.com/lianxin255/paseo-plugin-zcode/releases/download/v0.4.1/paseo-plugin-zcode-0.4.1.tar.gz). Each includes source and a lockfile. Installing runtime dependencies still requires npm registry access.
 
-On the daemon host, extract the files into `~/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout`, with `paseo-plugin.json` directly in `checkout`. The launcher looks for the bridge in that checkout's `node_modules`. You can also clone the tag into the same directory:
+On the daemon host, extract the files into `~/.paseo/plugins/paseo-plugin-zcode/local-v0.4.1/checkout`, with `paseo-plugin.json` directly in `checkout`. The launcher looks for the bridge in that checkout's `node_modules`. You can also clone the tag into the same directory:
 
 ```bash
-git clone --branch v0.4.0 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-v0.4.0/checkout"
+git clone --branch v0.4.1 --single-branch https://github.com/lianxin255/paseo-plugin-zcode.git "$HOME/.paseo/plugins/paseo-plugin-zcode/local-v0.4.1/checkout"
 ```
 
 From the directory containing `paseo-plugin.json`, apply the bridge patch explicitly before installing the directory in Paseo:
@@ -74,9 +74,9 @@ paseo provider diagnostic zcode
 
 Bring the daemon up to Paseo `0.16.0` or later first. Use the upgrade path for your existing installation. A second `plugin install` with the same plugin ID will fail.
 
-- **Git source.** On Paseo `0.20.2`, run `paseo plugin update paseo-plugin-zcode --ref v0.4.0`.
+- **Git source.** On Paseo `0.20.2`, run `paseo plugin update paseo-plugin-zcode --ref v0.4.1`.
 - **Registry source.** Run `paseo plugin update paseo-plugin-zcode` to see the version offered by the registry.
-- **Local directory.** Back up the configured directory and replace its contents with the `v0.4.0` source at the same path. Run the two bridge preparation commands above in the `checkout` layout. If the configured path differs, prepare a copy of the source in that layout so the launcher can find the patched bridge. Apply the update with `paseo plugin reload paseo-plugin-zcode`.
+- **Local directory.** Back up the configured directory and replace its contents with the `v0.4.1` source at the same path. Run the two bridge preparation commands above in the `checkout` layout. If the configured path differs, prepare a copy of the source in that layout so the launcher can find the patched bridge. Apply the update with `paseo plugin reload paseo-plugin-zcode`.
 
 Upgrades keep ZCode's sign-in and saved conversations. Keep the previous source revision or directory backup if you need to roll back.
 
@@ -112,11 +112,11 @@ The daemon also applies `command` overrides (`replace` or `append`) for the brid
 
 </details>
 
-**Platform checks.** On macOS, live checks of `v0.4.0-beta.1` used Paseo `0.20.2` and ZCode `4.8.9` to verify the Usage card, the Flash model when the account has access, and replay of an existing saved session. Stable `v0.4.0` ships the same runtime code. The launcher needs no shell on Linux or Windows. Live end-to-end checks on those platforms are pending. See the [release notes](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.0) for known limitations, including the upstream dependency audit findings.
+**Platform checks.** The latest live account checks used `v0.4.0-beta.1` on macOS with Paseo `0.20.2` and ZCode `4.8.9`. They verified the Usage card, the Flash model for an eligible account, and replay of a saved session. Stable `v0.4.0` shipped the same runtime code. The `v0.4.1` layout was validated with Paseo's compiler and bundle evaluator using synthetic accounts. Live account end-to-end checks are still pending for this layout and for Linux and Windows. The launcher needs no shell on either platform. For known limitations and upstream audit findings, see the [release notes](https://github.com/lianxin255/paseo-plugin-zcode/releases/tag/v0.4.1).
 
 ## Development
 
-The `main` branch organizes runtime code under `server/` and adds typed regression tests and CI. These changes are [unreleased](CHANGELOG.md#unreleased) and postdate the `v0.4.0` tag.
+Starting with `v0.4.1`, runtime code lives under `server/`, with typed regression tests and a shared CI command. [Changelog](CHANGELOG.md#041-2026-12-08)
 
 The development toolchain uses Vite+ `1.9.0` (Vitest `5.1.2`, Vite `8.4`) with Node.js `^22.19.0 || ^24.11.0 || >=26.0.0`. In the source checkout:
 
@@ -149,7 +149,7 @@ vite.config.ts         Shared Vite+ and Vitest configuration
 
 Vitest discovers `server/**/*.test.ts` and `test/**/*.test.ts` through `vite.config.ts` and uses `vite-plus/test`. The recommended VS Code extension `vitest.explorer` uses that configuration in the Testing panel. Paseo bundles the production TypeScript entry and provides the SDK at runtime. Vite+ is a development dependency only. See the [Vite+ test guide](https://viteplus.dev/guide/test).
 
-The `main` regression suite has **82 tests across 8 files**. [Ubuntu CI](https://github.com/lianxin255/paseo-plugin-zcode/actions/runs/48060324680) passed 81 and skipped one macOS-only test. All 82 passed on macOS. Tests use temporary home directories, synthetic accounts, and mocked requests. Model subprocesses retain filesystem and network isolation.
+The regression suite has **82 tests across 8 files**. All 82 passed on macOS. Ubuntu CI passed 81 and skipped one macOS-only test. Tests use temporary home directories, synthetic accounts, and mocked requests. Model subprocesses retain filesystem and network isolation. [CI workflow](https://github.com/lianxin255/paseo-plugin-zcode/actions/workflows/ci.yml)
 
 `npm run smoke` compiles a smoke build and opens a live ACP session with the current ZCode account. Run it separately from CI.
 
