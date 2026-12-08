@@ -1,33 +1,59 @@
-import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, test } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+
 import {
   accountProvider, accountSelection, bigmodel, builtinTable, custom, directLogin,
   emptyConfig, flash, large, legacy, linkedCustomer, linkedLogin, linkedLoginWithoutCustomer,
   oldConfig, personal, personalConfig, retired, savedKey, zai,
 } from "./fixtures/model-catalog.mjs";
 
-const script = fileURLToPath(import.meta.url);
-const projectRoot = dirname(dirname(script));
+type Config = Record<string, unknown>;
+type Credentials = Record<string, string>;
+
+interface ProbeInput {
+  config?: Config;
+  credentials?: Credentials;
+  setting?: Config;
+  providers?: Config;
+  bridgeAccounts?: Record<string, { apiKey: string }>;
+  pin?: string;
+}
+
+interface ModelDiscovery {
+  models: string[];
+  options: string[];
+  entitled?: string[];
+  states: Record<string, { entitled: boolean } | undefined>;
+  revision: string;
+  usesExactKey: boolean;
+  hasStaticAuth: boolean;
+  usesLinkedToken: boolean;
+  otherLegacyAuth: boolean;
+}
+
+const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+const deniedScript = new URL("../models.test.ts", new URL("./fixtures/model-probe.mjs", import.meta.url));
 const probeScript = fileURLToPath(new URL("./fixtures/model-probe.mjs", import.meta.url));
-const modelKey = (providerId, modelId) => `${providerId}\\${modelId}`;
+const modelKey = (providerId: string, modelId: string) => `${providerId}\\${modelId}`;
 
 describe("model catalog", () => {
   const bridge = realpathSync(resolve(projectRoot, "node_modules/zcode-acp-server"));
-  const { version } = JSON.parse(readFileSync(join(bridge, "package.json"), "utf8"));
-  console.log(`zcode-acp-server ${version}`);
 
-  function probe({ config, credentials = {}, setting = accountSelection, providers = personalConfig, bridgeAccounts, pin }) {
+  beforeAll(() => {
+    expect(statSync(deniedScript).isFile()).toBe(true);
+  });
+
+  function probe({ config, credentials = {}, setting = accountSelection, providers = personalConfig, bridgeAccounts, pin }: ProbeInput): ModelDiscovery {
     const home = mkdtempSync(join(realpathSync(tmpdir()), "paseo-model-test-"));
     try {
       const data = join(home, "v2");
       mkdirSync(data);
-      const write = (name, contents) => writeFileSync(name, JSON.stringify(contents), { mode: 0o600 });
+      const write = (name: string, contents: unknown) => writeFileSync(name, JSON.stringify(contents), { mode: 0o600 });
       const table = join(home, "zcode-builtin.json");
       write(table, builtinTable);
       if (config) write(join(data, "config.json"), config);
@@ -53,72 +79,72 @@ describe("model catalog", () => {
         timeout: 5_000,
       });
       if (result.error) throw result.error;
-      assert.equal(result.status, 0, result.stderr);
-      const discovery = JSON.parse(result.stdout.trim());
+      expect(result.status, result.stderr).toBe(0);
+      const discovery = JSON.parse(result.stdout.trim()) as ModelDiscovery;
       const hash = createHash("sha256").update(table).digest("hex");
-      assert.equal(discovery.revision, `zcode-builtin:${builtinTable.revision}:${hash}`);
+      expect(discovery.revision).toBe(`zcode-builtin:${builtinTable.revision}:${hash}`);
       return discovery;
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
   }
 
-  function assertMenuIncludes(discovery, expected) {
-    assert.ok(discovery.models.includes(expected), `catalog missing ${expected}: ${JSON.stringify(discovery.models)}`);
-    assert.ok(discovery.options.includes(expected), `menu missing ${expected}: ${JSON.stringify(discovery.options)}`);
+  function expectMenuIncludes(discovery: ModelDiscovery, expected: string) {
+    expect(discovery.models, "discovered models").toContain(expected);
+    expect(discovery.options, "model menu options").toContain(expected);
   }
 
-  function assertMenuExcludes(discovery, unexpected) {
-    assert.ok(!discovery.models.includes(unexpected), `catalog includes ${unexpected}: ${JSON.stringify(discovery.models)}`);
-    assert.ok(!discovery.options.includes(unexpected), `menu includes ${unexpected}: ${JSON.stringify(discovery.options)}`);
+  function expectMenuExcludes(discovery: ModelDiscovery, unexpected: string) {
+    expect(discovery.models, "discovered models").not.toContain(unexpected);
+    expect(discovery.options, "model menu options").not.toContain(unexpected);
   }
 
-  function assertEntitlement(discovery, expected) {
-    assert.equal(discovery.states[accountProvider("bigmodel")]?.entitled, expected, "BigModel account snapshot entitlement");
+  function expectEntitlement(discovery: ModelDiscovery, expected: boolean) {
+    expect(discovery.states[accountProvider("bigmodel")]?.entitled, "BigModel account snapshot entitlement").toBe(expected);
     if (discovery.entitled) {
-      assert.equal(discovery.entitled.includes(modelKey(bigmodel, flash)), expected, "BigModel Flash entitlement");
+      expect(discovery.entitled.includes(modelKey(bigmodel, flash)), "BigModel Flash entitlement").toBe(expected);
     }
   }
 
-  test("current OAuth plan and personal provider coexist with stale config", () => {
+  it("current OAuth plan and personal provider coexist with stale config", () => {
     const discovery = probe({ config: oldConfig, credentials: directLogin });
-    assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-    assertMenuIncludes(discovery, modelKey(personal, custom));
-    assertMenuIncludes(discovery, modelKey(zai, legacy));
-    assertEntitlement(discovery, true);
+    expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+    expectMenuIncludes(discovery, modelKey(personal, custom));
+    expectMenuIncludes(discovery, modelKey(zai, legacy));
+    expectEntitlement(discovery, true);
   });
 
-  test("disabled personal model rules mask catalog entries", () => {
+  it("disabled personal model rules mask catalog entries", () => {
     const discovery = probe({ config: oldConfig, credentials: directLogin });
-    assertMenuIncludes(discovery, modelKey(bigmodel, large));
+    expectMenuIncludes(discovery, modelKey(bigmodel, large));
     for (const providerId of [bigmodel, personal]) {
-      assertMenuExcludes(discovery, modelKey(providerId, retired));
+      expectMenuExcludes(discovery, modelKey(providerId, retired));
     }
   });
 
-  test("ZCODE_PROVIDER pins the pending model menu", () => {
+  it("ZCODE_PROVIDER pins the pending model menu", () => {
     const discovery = probe({ config: oldConfig, credentials: directLogin, pin: bigmodel });
-    assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-    assertMenuIncludes(discovery, modelKey(bigmodel, large));
+    expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+    expectMenuIncludes(discovery, modelKey(bigmodel, large));
     const expected = [modelKey(bigmodel, large), modelKey(bigmodel, flash)].sort();
-    assert.deepEqual(discovery.models.toSorted(), expected);
-    assert.deepEqual(discovery.options.toSorted(), expected);
+    expect(discovery.models.toSorted()).toEqual(expected);
+    expect(discovery.options.toSorted()).toEqual(expected);
   });
 
-  test("a CN login exposes the linked BigModel plan only for the current account", () => {
+  it("a CN login exposes the linked BigModel plan only for the current account", () => {
     const discovery = probe({ credentials: linkedLogin });
-    assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-    assertEntitlement(discovery, true);
+    expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+    expectEntitlement(discovery, true);
   });
 
-  test("a bound linked token works for OAuth even without a customer ID", () => {
+  it("a bound linked token works for OAuth even without a customer ID", () => {
     const discovery = probe({ credentials: linkedLoginWithoutCustomer });
-    assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-    assertEntitlement(discovery, true);
-    assert.equal(discovery.usesLinkedToken, true);
+    expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+    expectEntitlement(discovery, true);
+    expect(discovery.usesLinkedToken).toBe(true);
   });
 
-  test("a bound link without a customer ID cannot borrow the active profile's saved key", () => {
+  it("a bound link without a customer ID cannot borrow the active profile's saved key", () => {
     const discovery = probe({
       credentials: {
         ...directLogin,
@@ -127,10 +153,10 @@ describe("model catalog", () => {
       },
       setting: {},
     });
-    assert.equal(discovery.usesLinkedToken, true);
-    assert.equal(discovery.hasStaticAuth, false);
-    assertMenuExcludes(discovery, modelKey(bigmodel, flash));
-    assertEntitlement(discovery, false);
+    expect(discovery.usesLinkedToken).toBe(true);
+    expect(discovery.hasStaticAuth).toBe(false);
+    expectMenuExcludes(discovery, modelKey(bigmodel, flash));
+    expectEntitlement(discovery, false);
   });
 
   const sameFamilyLegacy = {
@@ -140,49 +166,49 @@ describe("model catalog", () => {
     },
   };
 
-  test("selected OAuth with no profile hides same-family legacy models and rejects their old keys", () => {
+  it("selected OAuth with no profile hides same-family legacy models and rejects their old keys", () => {
     const discovery = probe({
       config: sameFamilyLegacy,
       credentials: { ...directLogin, "oauth:bigmodel:user_info": "{}" },
     });
-    assertEntitlement(discovery, false);
-    assert.equal(discovery.hasStaticAuth, false);
-    assert.equal(discovery.states[accountProvider("zai")]?.entitled, true);
-    assert.equal(discovery.otherLegacyAuth, true);
-    assertMenuIncludes(discovery, modelKey(zai, legacy));
-    assertMenuExcludes(discovery, modelKey(bigmodel, legacy));
+    expectEntitlement(discovery, false);
+    expect(discovery.hasStaticAuth).toBe(false);
+    expect(discovery.states[accountProvider("zai")]?.entitled).toBe(true);
+    expect(discovery.otherLegacyAuth).toBe(true);
+    expectMenuIncludes(discovery, modelKey(zai, legacy));
+    expectMenuExcludes(discovery, modelKey(bigmodel, legacy));
   });
 
-  test("pinning an OAuth plan with no profile does not restore its legacy model", () => {
+  it("pinning an OAuth plan with no profile does not restore its legacy model", () => {
     const discovery = probe({
       config: sameFamilyLegacy,
       credentials: { ...directLogin, "oauth:bigmodel:user_info": "{}" },
       pin: bigmodel,
     });
-    assertMenuExcludes(discovery, modelKey(bigmodel, legacy));
+    expectMenuExcludes(discovery, modelKey(bigmodel, legacy));
   });
 
-  test("selected and authenticated OAuth ignores same-family legacy authorization", () => {
+  it("selected and authenticated OAuth ignores same-family legacy authorization", () => {
     const discovery = probe({ config: sameFamilyLegacy, credentials: directLogin });
-    assertEntitlement(discovery, true);
-    assert.equal(discovery.hasStaticAuth, false);
-    assert.equal(discovery.otherLegacyAuth, true);
-    assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-    assertMenuExcludes(discovery, modelKey(bigmodel, legacy));
+    expectEntitlement(discovery, true);
+    expect(discovery.hasStaticAuth).toBe(false);
+    expect(discovery.otherLegacyAuth).toBe(true);
+    expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+    expectMenuExcludes(discovery, modelKey(bigmodel, legacy));
   });
 
-  test("a bridge-owned account still supplies its plan models when OAuth is selected", () => {
+  it("a bridge-owned account still supplies its plan models when OAuth is selected", () => {
     const discovery = probe({
       config: sameFamilyLegacy,
       credentials: { ...directLogin, "oauth:bigmodel:user_info": "{}" },
       bridgeAccounts: { bigmodel: { apiKey: "synthetic-id.synthetic-key" } },
     });
-    assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-    assertMenuExcludes(discovery, modelKey(bigmodel, legacy));
-    assert.equal(discovery.hasStaticAuth, true);
+    expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+    expectMenuExcludes(discovery, modelKey(bigmodel, legacy));
+    expect(discovery.hasStaticAuth).toBe(true);
   });
 
-  const staleKeys = Object.fromEntries(["first", "second"].map((user) => [
+  const staleKeys: Credentials = Object.fromEntries(["first", "second"].map((user) => [
     savedKey(`fixture-${user}`),
     `synthetic-key-${user}`,
   ]));
@@ -196,15 +222,15 @@ describe("model catalog", () => {
       [`account-provider:${accountProvider("bigmodel")}:identity`]: "fixture-standalone",
       [`account-provider:${accountProvider("bigmodel")}:auth-source`]: "manual",
     }],
-  ]) {
-    test(`${description} uses the exact saved key even when stale keys appear first`, () => {
+  ] satisfies [description: string, accountIdentity: string, credentials: Credentials][]) {
+    it(`${description} uses the exact saved key even when stale keys appear first`, () => {
       const discovery = probe({
         credentials: { ...staleKeys, ...credentials, [savedKey(accountIdentity)]: "synthetic-current-key" },
         setting: {},
       });
-      assertMenuIncludes(discovery, modelKey(bigmodel, flash));
-      assertEntitlement(discovery, true);
-      assert.equal(discovery.usesExactKey, true);
+      expectMenuIncludes(discovery, modelKey(bigmodel, flash));
+      expectEntitlement(discovery, true);
+      expect(discovery.usesExactKey).toBe(true);
     });
   }
 
@@ -231,12 +257,12 @@ describe("model catalog", () => {
       [`account-provider:${accountProvider("bigmodel")}:identity`]: "fixture-first",
       [`account-provider:${accountProvider("bigmodel")}:auth-source`]: "manual",
     }, undefined],
-  ]) {
-    test(`${description} must not entitle BigModel Flash`, () => {
+  ] satisfies [description: string, credentials: Credentials, config: Config | undefined][]) {
+    it(`${description} must not entitle BigModel Flash`, () => {
       const discovery = probe({ config, credentials });
-      assertMenuExcludes(discovery, modelKey(bigmodel, flash));
-      assertEntitlement(discovery, false);
-      assert.equal(discovery.hasStaticAuth, false);
+      expectMenuExcludes(discovery, modelKey(bigmodel, flash));
+      expectEntitlement(discovery, false);
+      expect(discovery.hasStaticAuth).toBe(false);
     });
   }
 });

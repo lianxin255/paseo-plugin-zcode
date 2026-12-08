@@ -35,7 +35,7 @@ const home = os.homedir();
 assert.equal(home, process.cwd());
 assert.equal(process.permission.has("child"), true);
 assert.equal(process.permission.has("fs.write", pluginEntry), false);
-assert.throws(() => fs.readFileSync(new URL("../test-launch.mjs", import.meta.url)), { code: "ERR_ACCESS_DENIED" });
+assert.throws(() => fs.readFileSync(new URL("../launch.test.ts", import.meta.url)), { code: "ERR_ACCESS_DENIED" });
 
 let networkAttempts = 0;
 const denyNetwork = () => {
@@ -161,6 +161,15 @@ Socket.prototype.connect = denyNetwork;
     await missing.cleanup();
     fs.writeFileSync(target, original);
   }
+
+  fs.renameSync(patched.cli, `${patched.cli}.disabled`);
+  const workerBridge = writeBridge(path.join(home, "node_modules"), true);
+  const worker = register();
+  const workerStatus = await worker.provider.status({});
+  assert.equal(workerStatus.available, true, workerStatus.diagnostic);
+  assert.ok(fs.readFileSync(worker.provider.command[1], "utf8").includes(JSON.stringify(pathToFileURL(workerBridge.cli).href)),
+    "the injected require must resolve a guarded bridge relative to the daemon worker");
+  await worker.cleanup();
   assert.equal(networkAttempts, 0);
   console.log(`launch tests: ok (guarded bridge ${bridgeVersion}, discovery, override, catalog, signed-out usage)`);
 }

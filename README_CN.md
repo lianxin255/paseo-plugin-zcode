@@ -133,14 +133,33 @@ node scripts/patch-zcode-acp.mjs
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run check` | 依次运行 lint、类型检查和测试（`vp run lint && vp run typecheck && vp test`）。 |
-| `npm run lint` | 使用 `vp lint --deny-warnings` 检查 `index.server.ts`、`server`、`scripts` 和 `vite.config.ts`。 |
-| `npm run typecheck` | 使用 `@getpaseo/plugin@0.20.2` 做类型检查。运行时由 Paseo 提供 SDK。 |
-| `npm test` | 用 `vp test` 运行一次 Vitest 回归测试。 |
+| `npm run check` / `npm run ci` | 依次运行 lint、源码与测试的类型检查、Vitest；GitHub Actions 使用同一入口。 |
+| `npm run lint` | 使用 `vp lint --deny-warnings` 检查入口、`server`、`test`、`scripts` 和 Vite 配置。 |
+| `npm run typecheck` | 严格检查源码和所有 TypeScript 测试。Paseo 在运行时提供 SDK。 |
+| `npm test` | 用 `vp test run` 运行一次完整 Vitest 回归测试。 |
+| `npm run test:list` | 列出 Vitest 实际发现的测试。 |
 | `npm run test:watch` | 用 `vp test watch` 监听变更并重跑受影响的测试。 |
-| `npm run smoke` | 编译本地冒烟验证版本，用 ZCode 运行真实 ACP 会话。 |
+| `npm run smoke` | 编译本地冒烟版本，用当前 ZCode 账号运行真实 ACP 会话。 |
 
-Vitest 直接测试源码。涉及桥启动的测试保留子进程隔离。生产环境由 Paseo 从 `index.server.ts` 打包。
+Paseo 的编译器允许服务端模块位于 `server/` 和 `shared/`；本插件将运行模块集中在 `server/`。项目使用单包结构，参考 [VueUse 的功能目录和相邻测试](https://vueuse.org/contributing)以及 [antfu/starter-ts](https://github.com/antfu/starter-ts) 的源码与集成测试分离方式：
+
+```text
+index.server.ts        Paseo 固定入口，转出 server/plugin.ts
+server/
+  plugin.ts            注册 provider 和 usage source
+  provider/            Node/桥发现、启动器与模型目录缓存
+  accounts/            凭据读取、账号选择与账号请求
+  usage/               额度解析与 usage source
+  **/*.test.ts         与模块相邻的单元及注册测试
+test/                  ACP、桥补丁、模型目录和启动集成测试
+  fixtures/            隔离子进程使用的测试数据与探针
+scripts/               桥补丁、源码打包、真实账号 smoke 工具
+vite.config.ts         Vite+ 与 Vitest 的统一配置
+```
+
+Vitest 从 `server/**/*.test.ts` 和 `test/**/*.test.ts` 发现测试，测试 API 从 `vite-plus/test` 导入。按照 [Vite+ 官方配置](https://viteplus.dev/guide/test)，测试配置集中在 `vite.config.ts`，无需再安装另一份 Vitest 或复制配置。仓库推荐 VS Code 的 `vitest.explorer` 扩展；安装后可通过 Testing 面板使用同一配置。
+
+普通回归测试使用临时 HOME、模拟账号和请求；模型子进程保留文件权限与网络隔离。`smoke` 是单独的真实账号验证，不包含在 CI 中。生产环境仍由 Paseo 从 `index.server.ts` 打包，部署依赖中不包含 Vite+。
 
 在已提交的发布版本上运行 `npm run release:pack`。它通过 `git archive` 从 `HEAD` 生成 `.zip` 和 `.tar.gz` 源码包，并在同一目录写入 `CHANGELOG.md`、`release-manifest.json` 和 `SHA256SUMS`。源码包只含已提交的内容，不含本地 `node_modules`。命令会打印输出目录。在 macOS 上可进入该目录运行 `shasum -a 256 -c SHA256SUMS` 校验发布资产。
 

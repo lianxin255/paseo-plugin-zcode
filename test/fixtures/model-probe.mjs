@@ -9,7 +9,7 @@ import { accountProvider, linkedLogin } from "./model-catalog.mjs";
 assert.equal(homedir(), process.cwd());
 assert.equal(process.permission.has("fs.write", process.cwd()), false);
 assert.equal(process.permission.has("child"), false);
-assert.throws(() => readFileSync(new URL("../test-models.mjs", import.meta.url)), { code: "ERR_ACCESS_DENIED" });
+assert.throws(() => readFileSync(new URL("../models.test.ts", import.meta.url)), { code: "ERR_ACCESS_DENIED" });
 
 let networkAttempts = 0;
 const denyNetwork = () => {

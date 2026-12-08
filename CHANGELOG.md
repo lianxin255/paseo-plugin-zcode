@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Organize runtime code into provider, account, and usage modules under `server/`, with a thin Paseo entry.
+- Move regression tests to typed `*.test.ts` files beside modules or under `test/`; retain isolated subprocess fixtures.
+- Check that the production import graph stays within Paseo's supported module directories and excludes tests.
+- Add Vitest test discovery and CI commands, a GitHub Actions check, and an editor extension recommendation. Vite+ continues to provide Vitest through the shared `vite.config.ts`.
+- Update source packaging and development documentation for the new layout.
+
 ## 0.4.0 (2026-12-08)
 
 Stable release of `0.4.0-beta.1` with the same runtime code and dependencies. See the [README](README.md) for installation and upgrades.

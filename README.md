@@ -133,14 +133,33 @@ node scripts/patch-zcode-acp.mjs
 
 | Command | Purpose |
 | --- | --- |
-| `npm run check` | Run lint, typecheck, and tests in order (`vp run lint && vp run typecheck && vp test`). |
-| `npm run lint` | Check `index.server.ts`, `server`, `scripts`, and `vite.config.ts` with `vp lint --deny-warnings`. |
-| `npm run typecheck` | Typecheck against `@getpaseo/plugin@0.20.2`. Paseo supplies the SDK at runtime. |
-| `npm test` | Run the Vitest regression suite once with `vp test`. |
+| `npm run check` / `npm run ci` | Run lint, strict source/test typechecking, and Vitest. GitHub Actions uses the same entry. |
+| `npm run lint` | Check the entry, `server`, `test`, `scripts`, and Vite configuration with `vp lint --deny-warnings`. |
+| `npm run typecheck` | Strictly typecheck source and TypeScript tests. Paseo supplies the SDK at runtime. |
+| `npm test` | Run the complete Vitest regression suite once with `vp test run`. |
+| `npm run test:list` | List tests discovered by Vitest. |
 | `npm run test:watch` | Rerun affected tests with `vp test watch`. |
-| `npm run smoke` | Compile a local smoke build and exercise a live ACP session with ZCode. |
+| `npm run smoke` | Compile a smoke build and exercise a live ACP session using the current ZCode account. |
 
-Vitest runs against source files and retains child-process isolation for fixtures that test the bridge. Paseo handles production bundling from `index.server.ts`.
+Paseo permits server modules under `server/` and `shared/`; this plugin keeps its runtime source in `server/`. The single-package layout follows [VueUse's feature directories and colocated tests](https://vueuse.org/contributing) and [antfu/starter-ts](https://github.com/antfu/starter-ts)'s separation of source and integration tests:
+
+```text
+index.server.ts        Paseo entry; re-exports server/plugin.ts
+server/
+  plugin.ts            Provider and usage source registration
+  provider/            Node/bridge discovery, launcher and catalog cache
+  accounts/            Credential reading, account selection and requests
+  usage/               Quota parsing and usage source
+  **/*.test.ts         Colocated unit and registration tests
+test/                  ACP, bridge patch, model and launch integration tests
+  fixtures/            Isolated subprocess data and probes
+scripts/               Bridge patch, source packaging and live smoke tools
+vite.config.ts         Shared Vite+ and Vitest configuration
+```
+
+Vitest discovers `server/**/*.test.ts` and `test/**/*.test.ts`, using test APIs imported from `vite-plus/test`. Following the [Vite+ configuration guide](https://viteplus.dev/guide/test), test configuration lives in `vite.config.ts`; no separate Vitest installation or duplicate configuration is needed. The repository recommends the VS Code `vitest.explorer` extension, which uses this configuration in the Testing panel.
+
+Regression tests use temporary homes, synthetic accounts and mocked requests. Model subprocesses retain filesystem and network isolation. The separate live-account `smoke` command is excluded from CI. Paseo still bundles production code from `index.server.ts`, and production dependencies do not include Vite+.
 
 Run `npm run release:pack` from the committed release revision. It uses `git archive` on `HEAD` to create the `.zip` and `.tar.gz` source archives, then writes `CHANGELOG.md`, `release-manifest.json`, and `SHA256SUMS` beside them. The archives contain the committed source and omit local `node_modules`. The command prints the output directory. From that directory on macOS, run `shasum -a 256 -c SHA256SUMS` to check the assets.
 

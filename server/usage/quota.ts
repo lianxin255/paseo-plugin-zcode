@@ -1,28 +1,7 @@
-import { z } from "zod";
+import { toneFromUsedPct, unavailable, windowFromUsedPct } from "@getpaseo/plugin/server/usage";
+import type { UsageReport, UsageWindow } from "@getpaseo/plugin/server/usage";
 
-import {
-  unavailable,
-  windowFromUsedPct,
-  toneFromUsedPct,
-} from "@getpaseo/plugin/server/usage";
-import type { UsageAccount, UsageReport, UsageSourceRegistration } from "@getpaseo/plugin/server/usage";
-import { AccountRequestError, accountRequest, activeAccount, assertCurrent, quotaAuthorization } from "./accounts.js";
-import type { Account } from "./accounts.js";
-
-const QUOTA_PATH = "/api/monitor/usage/quota/limit";
-
-const inputSchema = z.object({ account: z.string() }).strict();
-
-interface RawLimit {
-  type?: unknown;
-  unit?: unknown;
-  number?: unknown;
-  usage?: unknown;
-  remaining?: unknown;
-  currentValue?: unknown;
-  percentage?: unknown;
-  nextResetTime?: unknown;
-}
+import type { RawLimit } from "./types.js";
 
 function asFiniteNumber(value: unknown): number | null {
   if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return null;
@@ -92,7 +71,7 @@ export function describeLimit(limit: RawLimit): { id: string; label: string; sho
   return { id: id.join("_"), label: fallback, shortLabel: "", summary: false };
 }
 
-function assignQuotaWindowIds(items: { type: string; window: ReturnType<typeof windowFromUsedPct> }[]) {
+function assignQuotaWindowIds(items: { type: string; window: UsageWindow }[]): UsageWindow[] {
   const canonicalTypes = new Map<string, string>();
   for (const { type, window } of items) {
     if (!canonicalTypes.has(window.id) || type === "CREDIT_LIMIT") {
@@ -122,34 +101,7 @@ function assignQuotaWindowIds(items: { type: string; window: ReturnType<typeof w
   });
 }
 
-async function fetchQuota(account: Account, zcodeBin?: string): Promise<UsageReport> {
-  // No official host — a custom gateway/local endpoint account: report
-  // unavailable WITHOUT sending anything (its key never leaves for quota).
-  if (!account.quotaHost) {
-    return unavailable({
-      kind: "no_quota",
-      detail: "the active ZCode provider is not an official Z.ai/BigModel endpoint",
-    });
-  }
-  let payload: unknown;
-  try {
-    const authorization = await quotaAuthorization(account, zcodeBin);
-    assertCurrent(account);
-    payload = await accountRequest(account, `${account.quotaHost}${QUOTA_PATH}`, {
-      method: "GET",
-      headers: { Accept: "application/json, text/plain, */*", Authorization: authorization },
-    }, "quota");
-    assertCurrent(account);
-  } catch (error) {
-    if (!(error instanceof AccountRequestError)) return { status: "error", error: "quota_request_failed" };
-    if (error.status === 401 || error.status === 403 || error.status === 429) {
-      return unavailable({ kind: "rejected", status: error.status });
-    }
-    if (error.code === "account_changed" || error.code === "project_location_unavailable") {
-      return unavailable({ kind: "no_quota", detail: error.code });
-    }
-    return { status: "error", error: error.code };
-  }
+export function parseQuotaReport(payload: unknown): UsageReport {
   const body = payload as { success?: unknown; data?: { level?: unknown; limits?: unknown } };
   if (body?.success !== true || !Array.isArray(body.data?.limits)) {
     return unavailable({ kind: "no_quota", detail: "quota endpoint reported no limits" });
@@ -182,32 +134,4 @@ async function fetchQuota(account: Account, zcodeBin?: string): Promise<UsageRep
   }
   const level = typeof body.data.level === "string" ? body.data.level : undefined;
   return { status: "available", ...(level ? { planLabel: level } : {}), windows: assignQuotaWindowIds(items) };
-}
-
-export function zcodeUsageRegistration(bridgeCli?: string, zcodeBin?: string): UsageSourceRegistration {
-  return {
-    id: "zcode",
-    label: "ZCode",
-    icon: "icon.svg",
-    input: inputSchema,
-    discover: async () => {
-      const account = activeAccount(bridgeCli);
-      if (!account) return [];
-      const entry: UsageAccount = {
-        key: account.key,
-        label: account.providerId,
-        harness: "ZCode",
-        input: { account: account.key },
-      };
-      return [entry];
-    },
-    fetch: async (input) => {
-      const { account: requested } = inputSchema.parse(input);
-      const account = activeAccount(bridgeCli);
-      if (!account || account.key !== requested) {
-        return unavailable({ kind: "no_quota", detail: "account_changed" });
-      }
-      return fetchQuota(account, zcodeBin);
-    },
-  };
 }

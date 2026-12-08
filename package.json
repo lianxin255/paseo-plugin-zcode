@@ -14,12 +14,14 @@
   "scripts": {
     "postinstall": "node scripts/patch-zcode-acp.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vp test",
-    "smoke": "tsc index.server.ts server/usage.ts --outDir dist-plugin --module esnext --target es2022 --moduleResolution bundler --skipLibCheck --esModuleInterop && node scripts/smoke.mjs",
+    "test": "vp test run",
+    "smoke": "tsc index.server.ts --outDir dist-plugin --rootDir . --module esnext --target es2022 --moduleResolution bundler --skipLibCheck --esModuleInterop && node scripts/smoke.mjs",
     "release:pack": "node scripts/package-release.mjs",
     "test:watch": "vp test watch",
-    "lint": "vp lint index.server.ts server scripts vite.config.ts --deny-warnings",
-    "check": "vp run lint && vp run typecheck && vp test"
+    "test:list": "vp test list --staticParse=false",
+    "lint": "vp lint index.server.ts server test scripts vite.config.ts --deny-warnings",
+    "ci": "vp run lint && vp run typecheck && vp test run",
+    "check": "vp run ci"
   },
   "dependencies": {
     "zcode-acp-server": "0.109.0"
