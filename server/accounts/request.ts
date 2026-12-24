@@ -53,6 +53,12 @@ const tokenSchema = z.object({
 });
 const personalKeySchema = z.object({ apiKey: text, keyType: z.union([z.literal(0), z.literal(1)]).nullish() });
 
+function defaultEntry<T>(entries: T[], name: (entry: T) => string | null | undefined, expected: string): T | undefined {
+  const exact = entries.filter((entry) => name(entry) === expected);
+  const matches = exact.length > 0 ? exact : entries.filter((entry) => name(entry)?.startsWith(expected));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function keyListUrl(origin: string, org: string, project: string): string {
   const encodeId = (id: string) => {
     if (id === "." || id === "..") throw new AccountRequestError("project_token_invalid_response");
@@ -111,14 +117,16 @@ export async function quotaAuthorization(account: Account, zcodeBin?: string): P
     assertCurrent(account);
     const customer = customerSchema.safeParse(raw);
     if (!customer.success) throw new AccountRequestError("project_token_invalid_response");
-    const defaults = customer.data.organizations.filter((org) => org.organizationName === "默认机构");
-    if (defaults.length !== 1) throw new AccountRequestError("project_location_unavailable");
-    const { organizationId, projects } = defaults[0];
-    const candidates = projects.filter((project) =>
-      project.projectName === "默认项目" && String(project.projectType ?? "").trim() !== "2",
+    const organization = defaultEntry(customer.data.organizations, (org) => org.organizationName, "默认机构");
+    if (!organization) throw new AccountRequestError("project_location_unavailable");
+    const { organizationId, projects } = organization;
+    const project = defaultEntry(
+      projects.filter((entry) => String(entry.projectType ?? "").trim() !== "2"),
+      (entry) => entry.projectName,
+      "默认项目",
     );
-    if (candidates.length !== 1) throw new AccountRequestError("project_location_unavailable");
-    const { projectId } = candidates[0];
+    if (!project) throw new AccountRequestError("project_location_unavailable");
+    const { projectId } = project;
     const keys = await request(keyListUrl(origin, organizationId, projectId), account.family === "zai" ? bearer : account.loginToken);
     assertCurrent(account);
     if (!Array.isArray(keys)) throw new AccountRequestError("project_token_invalid_response");

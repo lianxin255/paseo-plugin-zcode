@@ -64,8 +64,9 @@ function oauthAccount(dir: string, pin: string | undefined, family: Family, file
   loginToken = loginToken.replace(/^Bearer\s+/i, "");
   if (!loginToken || /\s/.test(loginToken)) return;
   const { origin, quotaHost } = hosts[family];
-  const locationId = `project-key-location:v1:${encodeURIComponent(JSON.stringify([origin, family, accountId, null, 1, "non-team"]))}`;
-  const saved = locationSchema.safeParse(JSON.parse(get(locationId) ?? "null"));
+  const locationId = (version: "v1" | "v2") =>
+    `project-key-location:${version}:${encodeURIComponent(JSON.stringify([origin, family, accountId, null, 1, "non-team"]))}`;
+  const saved = locationSchema.safeParse(JSON.parse(get(locationId("v1")) ?? get(locationId("v2")) ?? "null"));
   const providerId = pin ?? `builtin:${family}-coding-plan`;
   const account = bind([dir, file, "oauth", family, login, id, accountId], {
     kind: "oauth", providerId, family, quotaHost, loginToken, location: saved.data,

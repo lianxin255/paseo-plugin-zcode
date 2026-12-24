@@ -21,8 +21,8 @@ const syntheticSession: Record<string, string> = {
   "oauth:zai:user_info": JSON.stringify({ user_id: "user-one" }),
   "oauth:zai:access_token": "synthetic-login",
 };
-const locationName = (origin: string, family: string, id: string) =>
-  `project-key-location:v1:${encodeURIComponent(JSON.stringify([origin, family, id, null, 1, "non-team"]))}`;
+const locationName = (origin: string, family: string, id: string, version = "v1") =>
+  `project-key-location:${version}:${encodeURIComponent(JSON.stringify([origin, family, id, null, 1, "non-team"]))}`;
 const location = JSON.stringify({ organizationId: "org", projectId: "project", apiKeyId: "key-id" });
 const quotaPayload = { success: true, data: { level: "Pro", limits: [{ type: "CREDIT_LIMIT", unit: 3, number: 5, percentage: 27 }] } };
 const tokenPayload = (overrides?: Record<string, unknown>) => ({
@@ -108,6 +108,17 @@ describe("ZCode accounts", () => {
       [locationName(intl, "zai", "other-user")]: JSON.stringify({ organizationId: "other", projectId: "other", apiKeyId: "other" }),
       [locationName(intl, "zai", "user-one")]: location,
     }, true);
+    expect((await f.fetchCard()).status).toBe("available");
+    expect(f.calls).toStrictEqual([
+      [`${intl}${keys}/key-id/access_tokens`, "POST", "Bearer synthetic-login", "error", true],
+      [`${intl}${quota}`, "GET", "synthetic-pat", "error", true],
+    ]);
+  });
+
+  it("modern OAuth also reads the desktop's v2 saved location", async () => {
+    const f = fixture();
+    f.writeSelection();
+    f.writeSession({ ...syntheticSession, [locationName(intl, "zai", "user-one", "v2")]: location }, true);
     expect((await f.fetchCard()).status).toBe("available");
     expect(f.calls).toStrictEqual([
       [`${intl}${keys}/key-id/access_tokens`, "POST", "Bearer synthetic-login", "error", true],
@@ -362,6 +373,31 @@ describe("ZCode accounts", () => {
       expect(f.calls.map((call) => call[1])).toStrictEqual(expectedMethods);
       expect(f.calls[0][2]).toBe("synthetic-login");
       if (f.calls[1]) expect(f.calls[1][2]).toBe("Bearer synthetic-login");
+    }
+  });
+
+  it("location discovery tolerates suffixed default names only when unambiguous", async () => {
+    const f = fixture();
+    f.writeSelection();
+    f.writeSession({ ...syntheticSession, [locationName(intl, "zai", "previous-user")]: location });
+    const existingKey = { name: "zcode-api-key", apiKey: "key-id" };
+    const org = (organizationId: string, organizationName: string, projects: SyntheticProject[]) => ({ organizationId, organizationName, projects });
+    const cases: [ReturnType<typeof org>[], (typeof existingKey)[], boolean][] = [
+      [[org("org", "默认机构(10001)", [project])], [existingKey], true],
+      [[org("org", "默认机构(10001)", [{ ...project, projectName: "默认项目(10001)" }])], [existingKey], true],
+      [[defaultOrganization([project]), org("other", "默认机构(10001)", [project])], [existingKey], true],
+      [[org("org", "默认机构(10001)", [project]), org("other", "默认机构(10002)", [project])], [existingKey], false],
+      [[org("org", "另一默认机构", [project])], [existingKey], false],
+    ];
+    for (const [organizations, keyList, available] of cases) {
+      f.calls.length = 0;
+      f.stub((url) => {
+        if (url === `${intl}${customer}`) return json(customerPayload(organizations));
+        if (url === `${intl}${keys}`) return json({ code: 200, data: keyList });
+        if (url === `${intl}${keys}/key-id/access_tokens`) return json(tokenPayload());
+        return json(quotaPayload);
+      });
+      expect((await f.fetchCard()).status === "available").toBe(available);
     }
   });
 
